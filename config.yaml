@@ -12,6 +12,12 @@ dataset:
   repo_id: atomscott/soccertrack-v2
   revision: v1.2
 
+download:
+  # Kinds fetched per match. Videos only for the demo match (~3.3 GB per half).
+  default_kinds: [gsr, bas, ball]
+  demo_kinds: [gsr, bas, ball, videos]
+  max_workers: 4
+
 matches:
   train: [117092, 118575, 118576, 118577, 118578, 128058]
   validation: [117093, 132877]   # M2, M10

@@ -1,14 +1,76 @@
-# Data and generated files (never commit video or JSON data)
-data/
-outputs/
-*.mp4
-*.parquet
+# Rule for this repo: commit only what a reader needs to understand and rerun the project
+# (src/, scripts/, config.yaml, requirements.txt, README, CLAUDE.md, web player code).
+# Everything else is ignored.
 
-# Environment
+# --- Data (SoccerTrack v2, gated; never commit video or JSON data) ---
+data/
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.npz
+*.npy
+
+# --- Generated outputs (tables, models, charts, clips, renders) ---
+outputs/
+*.parquet
+*.feather
+*.arrow
+*.csv
+*.pkl
+*.pickle
+*.joblib
+*.lgb
+*.onnx
+# Generated 5 Hz JSON for the web player (rebuilt by src/export_web.py)
+web/data/
+
+# --- Hugging Face local cache / credentials ---
+.cache/
+.huggingface/
+hf_token*
+
+# --- Python environment and caches ---
 .venv/
+venv/
+env/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 .ipynb_checkpoints/
 
-# Local design doc
+# --- Secrets and local settings ---
+.env
+.env.*
+*.key
+*.pem
+.claude/settings.local.json
+
+# --- Editors and OS ---
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Logs, scratch and temp ---
+*.log
+logs/
+tmp/
+scratch/
+*.tmp
+*.bak
+
+# --- Personal docs (design doc, notes) ---
 *.pdf
+*.docx
+notes/
