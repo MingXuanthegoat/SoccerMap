@@ -1,0 +1,80 @@
+# SoccerMap configuration: all paths, match ids and thresholds live here.
+
+paths:
+  raw: data/raw
+  outputs: outputs
+  videos: data/raw/videos/{match}/{match}_panorama_{half_name}_half.mp4
+  gsr: data/raw/gsr/{match}/{match}_{half_name}.json
+  bas: data/raw/bas/{match}/{match}_12_class_events.json
+  ball: data/raw/ball/{match}_{half_name}_ball.npz
+
+dataset:
+  repo_id: atomscott/soccertrack-v2
+  revision: v1.2
+
+matches:
+  train: [117092, 118575, 118576, 118577, 118578, 128058]
+  validation: [117093, 132877]   # M2, M10
+  test: [128057, 132831]         # M7, M9
+  demo: 128057                   # M7, a test match
+
+halves:
+  1: 1st
+  2: 2nd
+
+video:
+  fps: 25
+  # Halves whose MP4 stream starts at 1.000 s: add this when seeking by time (ffmpeg -ss).
+  # Decoding by frame index is unaffected.
+  start_offset_s: 1.0
+  offset_halves:
+    - [117092, 2]
+    - [117093, 1]
+    - [118576, 1]
+    - [118576, 2]
+    - [118577, 2]
+    - [118578, 1]
+    - [128057, 1]
+    - [128057, 2]
+    - [128058, 1]
+    - [128058, 2]
+    - [132831, 1]
+    - [132831, 2]
+    - [132877, 1]
+    - [132877, 2]
+
+pitch:
+  length_m: 105.0
+  width_m: 68.0
+  grid_x_m: 1.05     # positions are rounded to this grid
+  grid_y_m: 0.68
+
+ball:
+  # Provider status codes (inferred from events; not documented by the dataset).
+  status:
+    missing: -1
+    dead: 0
+    team_a: 1        # team A in possession
+    team_b: 2        # team B in possession
+    contested: 3
+
+smoothing:
+  savgol_window_frames: 13   # 0.52 s at 25 fps
+  savgol_polyorder: 2
+  max_speed_mps: 10.0        # drop speeds above this
+
+thresholds:
+  high_speed_mps: 5.5
+  sprint_speed_mps: 7.0
+  sprint_min_duration_s: 1.0
+  press_radius_m: 3.0
+
+momentum:
+  window_s: 180
+
+shot_model:
+  label_horizon_s: 10
+  shot_labels: [SHOT, GOAL]
+
+export:
+  display_hz: 5

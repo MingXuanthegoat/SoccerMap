@@ -35,11 +35,30 @@ Facts that matter:
 - In 14 of 20 halves the MP4 stream starts at 1.000 s. Decode by frame index. If cutting with `ffmpeg -ss`, add 1.000 s in those halves.
 - Positions (players and ball) are rounded to a 1.05 m × 0.68 m grid. Always smooth before computing velocity or speed.
 - Game-state files hold only the 22 players/goalkeepers: no referees, no ball.
-- Ball track: one row per frame, NaN with `status = -1` where missing. It moves in straight lines between labelled events. Do not compute ball speed from it.
-- Pitch: 105 × 68 m, origin at the centre circle. x towards the right half as seen from the camera, y towards the near touchline. x in [-52.5, 52.5], y in [-34, 34].
+- Ball track: one row per frame. It moves in straight lines between labelled events. Do not compute ball speed from it. NaN with `status = -1` only where the provider has no value (in practice only M10's first 10 frames; M7 has none).
+- Ball `status` codes (inferred from the events; undocumented): 0 = dead ball, 1 = team A in possession, 2 = team B in possession, 3 = loose/contested. Codes follow team identity, not side.
+- Pitch: 105 × 68 m, origin at the centre circle. x towards the right half as seen from the camera, y towards the near touchline. Nominal x in [-52.5, 52.5], y in [-34, 34], but values run past the lines: the ball reaches ±57.75 when dead, and goalkeepers reach about ±53.6.
+- **`team` in GSR and events is a pitch side ("left"/"right") and swaps at half-time.** Positions and events carry a stable `team` ("A"/"B") as well as `team_side`. Team A = the team ball status 1 refers to (in M7, player_ids 506459–506469: "right" in the 1st half, "left" in the 2nd).
+- Player ids can change completely between halves (in M7 the other team's 11 ids are all different in the 2nd half). Assign `team` per half from side, never by carrying ids across halves.
+- Event `team` matches the actor's GSR side for every label except OUT (14 of 70 disagree in M7; probably the team awarded the restart). Use GSR side + player_id for OUT, not the event `team`.
+
+### Real field names (confirmed with `scripts/peek_gsr.py`, 11 Dec 2026)
+**GSR JSON** (SoccerNet-GSR / COCO layout, not grouped by frame): top level `info`, `images[]` (one per frame), then `annotations[]` (starts ~25 MB in). Stream `ijson.items(f, "annotations.item")` and group by `image_id`.
+- `info`: `id` (per-half id, e.g. "913"), `name` ("CLPD-128057-1st"), `frame_rate` (25), `seq_length` (number of frames).
+- `image_id` = "3" + `info.id` + 6-digit frame, so `frame = int(image_id[-6:])`.
+- Each frame has one pitch annotation (`supercategory: "pitch"`, `category_id: 5`, `lines` in normalised image coords: skip it) and the person annotations (`supercategory: "object"`).
+- Person annotation: `id`, `image_id`, `track_id` (not player_id; skip), `category_id` (1 player, 2 goalkeeper), `attributes` {`role` ("player"/"goalkeeper"), `jersey` (str), `team` ("left"/"right"), `player_id` (int)}, `bbox_pitch` {`x_bottom_middle`, `y_bottom_middle`, plus identical `_left`/`_right`} in metres, `bbox_pitch_raw` (same keys, also on the grid), `bbox_image` {`x`, `y`, `w`, `h`, `x_center`, `y_center`} in pixels (frames are 4096 × 1080).
+- Position = (`bbox_pitch.x_bottom_middle`, `bbox_pitch.y_bottom_middle`). Most frames hold 22 people; some hold 14–21.
+
+**Events JSON** `bas/<match>/<match>_12_class_events.json`: `{match_id, fps, clock, actions[]}`. Action: `gameTime` ("1 - 3:37", the half is before " - "), `label`, `position` (ms as a string), `frame` (int, 1-based), `team` ("left"/"right"), `player_id` (string; missing on a few BLOCK/PASS/HEADER events).
+- Labels: PASS, DRIVE (= carry), HIGH PASS, OUT, THROW IN, CROSS, PLAYER SUCCESSFUL TACKLE, BALL PLAYER BLOCK, FREE KICK, SHOT, GOAL, HEADER.
+- M7: 1,932 events, 22 SHOT + 5 GOAL. HEADER appears only once. There is one exact duplicate event (drop it in ingest).
+
+**Ball npz** `ball/<match>_<half>_ball.npz`: `frame` (int32, 1..N), `x`, `y` (float32, metres), `status` (int8), `y_flipped` (scalar bool, False).
+
+**Video**: OpenCV seeking with `CAP_PROP_POS_FRAMES` is frame-accurate (it matches sequential decoding at frame 1000 of M7 1st half), so render can seek directly.
 - Matches and split: train 117092, 118575, 118576, 118577, 118578, 128058; validation 117093 (M2), 132877 (M10); test 128057 (M7), 132831 (M9).
 - Demo match: **128057 (M7)**, a test match, so the model shown never saw it.
-- Exact JSON field names: confirm with `scripts/peek_gsr.py` before writing `ingest.py`, and record them here.
 
 ## Pipeline (each stage reads the previous stage's file and writes its own)
 1. `src/download.py` – fetch from Hugging Face (revision `v1.2`).
@@ -54,16 +73,18 @@ Facts that matter:
 10. `src/render.py` → demo MP4. `src/export_web.py` → 5 Hz JSON for `web/`.
 
 ### Table contracts
-- positions: match_id, half, frame, t_sec, player_id, team_side, role, x_m, y_m, vx, vy, speed
+- positions: match_id, half, frame, t_sec, player_id, team, team_side, role, x_m, y_m, vx, vy, speed
 - ball: match_id, half, frame, x_m, y_m, status
-- events: match_id, half, frame, label, team_side, player_id
+- events: match_id, half, frame, label, team, team_side, player_id
+
+`team` is "A"/"B" and stays the same across halves; `team_side` is "left"/"right" for that half.
 - frame_stats: match_id, half, frame, possession, width, length, compactness, line_height, control_left, control_right, momentum
 - player_stats: match_id, half, frame, player_id, distance, hs_distance, sprints, top_speed, passes, passes_completed_est, crosses, high_passes, carries, headers, shots, tackles, blocks, presses, xt_added, time_def/mid/att_third
 
 The positions table is the contract between data and analytics. A future vision pipeline must produce the same table.
 
 ## Analytics definitions (thresholds live in config.yaml)
-- Possession: team of the last labelled ball action; switches on the other team's action; out of play pauses the clock; nearest player to the ball breaks ties.
+- Possession: team of the last labelled ball action; switches on the other team's action; out of play pauses the clock; nearest player to the ball breaks ties. Report how often this agrees with the provider's ball `status` (1/2) as a validation figure in the README.
 - Pitch control: Voronoi of the 22 players per frame (stretch: speed-aware model).
 - Team shape (exclude goalkeepers): width, length, convex hull area, defensive line height.
 - Momentum: rolling 3-minute sum of xT added per team.
@@ -78,7 +99,7 @@ The positions table is the contract between data and analytics. A future vision 
 - xT of an action = shot likelihood after − before.
 
 ## Conventions
-- Python 3.11, pandas + pyarrow, numpy, scipy, ijson, lightgbm, scikit-learn, matplotlib, opencv-python, huggingface_hub. Pin versions in requirements.txt.
+- Python 3.14 in `.venv` (versions pinned in requirements.txt), pandas + pyarrow, numpy, scipy, ijson, lightgbm, scikit-learn, matplotlib, opencv-python, huggingface_hub. Pin versions in requirements.txt.
 - All paths, match ids and thresholds in `config.yaml`. Every stage runnable as one command: `python -m src.<stage> --match 128057`.
 - Generated files go in `outputs/` (gitignored). Raw data in `data/raw/` (gitignored). Never commit video or JSON data.
 - Small, typed functions; docstrings state units (metres, seconds, frames).
