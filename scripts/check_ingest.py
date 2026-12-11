@@ -17,7 +17,7 @@ from src.config import ROOT, load_config
 
 def check(match: int) -> None:
     d = ROOT / load_config()["paths"]["outputs"] / str(match)
-    pos = pd.read_parquet(d / "positions.parquet")
+    pos = pd.read_parquet(d / "positions_raw.parquet")
     ball = pd.read_parquet(d / "ball.parquet")
     ev = pd.read_parquet(d / "events.parquet")
 
