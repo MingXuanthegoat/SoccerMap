@@ -65,7 +65,10 @@ ball:
     contested: 3
 
 smoothing:
-  savgol_window_frames: 13   # 0.52 s at 25 fps
+  # 25 frames = 1.0 s at 25 fps. Chosen with scripts/check_smooth.py on M7:
+  # 13 leaves grid stairs (3.6 % false stops, distance inflated to 11.6 km/90);
+  # 51 blurs sprints (median top speed 7.9 vs 8.2 m/s); 25 removes stairs (0.06 %).
+  savgol_window_frames: 25
   savgol_polyorder: 2
   max_speed_mps: 10.0        # drop speeds above this
 
