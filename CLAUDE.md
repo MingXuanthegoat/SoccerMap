@@ -63,7 +63,7 @@ Facts that matter:
 ## Pipeline (each stage reads the previous stage's file and writes its own)
 1. `src/download.py` – fetch from Hugging Face (revision `v1.2`).
 2. `src/ingest.py` – JSON/npz → `outputs/<match>/positions_raw.parquet` (grid positions, no velocity), `ball.parquet`, `events.parquet`.
-3. `src/smooth.py` – `positions_raw.parquet` → `positions.parquet` (the contract table). Savitzky–Golay (window 25 frames = 1 s, order 2) on x, y per continuous run of each player's track; vx, vy from the filter's derivative; speed > 10 m/s keeps the row but sets vx, vy, speed to NaN.
+3. `src/smooth.py` – `positions_raw.parquet` → `positions.parquet` (the contract table). Savitzky–Golay (window 25 frames = 1 s, order 2) on x, y per continuous run of each player's track; vx, vy from the filter's derivative; speed > 12 m/s keeps the row but sets vx, vy, speed to NaN (12, not 10: a real sustained sprint in M7 peaks at ~10 m/s; glitches are far higher).
 4. `src/possession.py`, `src/shape.py`, `src/pitch_control.py` → `frame_stats.parquet` (25 fps; export at 5 Hz for display).
 5. `src/features.py` → one row per ball event, all matches → `outputs/features.parquet`.
 6. `src/train_shot_model.py` → `outputs/model/` with metrics and calibration plot.

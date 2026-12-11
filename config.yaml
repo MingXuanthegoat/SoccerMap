@@ -70,7 +70,7 @@ smoothing:
   # 51 blurs sprints (median top speed 7.9 vs 8.2 m/s); 25 removes stairs (0.06 %).
   savgol_window_frames: 25
   savgol_polyorder: 2
-  max_speed_mps: 10.0        # drop speeds above this
+  max_speed_mps: 12.0        # above this: keep the row, set vx, vy, speed to NaN
 
 thresholds:
   high_speed_mps: 5.5
