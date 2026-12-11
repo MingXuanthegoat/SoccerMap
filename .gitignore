@@ -1,0 +1,14 @@
+# Data and generated files (never commit video or JSON data)
+data/
+outputs/
+*.mp4
+*.parquet
+
+# Environment
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Local design doc
+*.pdf
