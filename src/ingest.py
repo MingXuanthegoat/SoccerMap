@@ -1,4 +1,4 @@
-"""Stage 2: raw JSON/npz -> outputs/<match>/positions.parquet, ball.parquet, events.parquet.
+"""Stage 2: raw JSON/npz -> outputs/<match>/positions_raw.parquet, ball.parquet, events.parquet.
 
 GSR files are 2.7 GB each and are streamed with ijson (never json.load).
 
@@ -168,7 +168,8 @@ def ingest(match: int) -> None:
     events_out = events_out.sort_values(["half", "frame"], kind="stable", ignore_index=True)
 
     d = out_dir(match)
-    for name, df in (("positions", positions), ("ball", ball), ("events", events_out)):
+    # positions_raw: on the 1.05 x 0.68 m grid, no velocity. smooth.py turns it into positions.parquet.
+    for name, df in (("positions_raw", positions), ("ball", ball), ("events", events_out)):
         path = d / f"{name}.parquet"
         df.to_parquet(path, index=False)
         print(f"wrote {path.relative_to(ROOT)}: {len(df):,} rows, {path.stat().st_size / 1e6:.1f} MB")
