@@ -5,7 +5,9 @@ GSR files are 2.7 GB each and are streamed with ijson (never json.load).
 Team identity: the raw `team` field is a pitch side ("left"/"right") that swaps at half-time,
 and player ids can change between halves. Each half, the side whose actions coincide with ball
 status 1 is team "A"; the other side is "B". So `team` is stable across halves and matches the
-provider's ball status codes (1 = A in possession, 2 = B in possession).
+provider's ball status codes (1 = A in possession, 2 = B in possession). Two matches (132877,
+132831) have no possession codes: there "A" is the right side in the 1st half, and the 2nd half
+is linked to it by player_id.
 
     python -m src.ingest --match 128057
 """
@@ -96,17 +98,21 @@ def read_events(match: int) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- team identity
-def team_a_side(events_half: pd.DataFrame, ball_half: pd.DataFrame, half: int) -> str:
-    """Side ('left'/'right') that is team A in this half.
+def team_a_side(events_half: pd.DataFrame, ball_half: pd.DataFrame, half: int) -> str | None:
+    """Side ('left'/'right') that is team A in this half, or None without possession codes.
 
-    Team A is the side whose PASS/DRIVE events fall on frames with ball status 1.
-    Raises if the evidence is weak (< 90 % agreement), which would mean the status
-    codes do not mean what we think in this half.
+    Team A is the side whose PASS/DRIVE events have ball status 1 a few frames later
+    (ball.status_lag_frames): at the event frame itself the status often still shows the
+    team that just lost the ball. Raises if the evidence is weak (< 90 % agreement), which
+    would mean the status codes do not mean what we think in this half.
     """
+    lag = load_config()["ball"]["status_lag_frames"]
     status = ball_half.set_index("frame")["status"]
     ev = events_half[events_half["label"].isin(["PASS", "DRIVE"])]
-    st = status.reindex(ev["frame"]).to_numpy()
+    st = status.reindex(ev["frame"] + lag).to_numpy()
     in_poss = np.isin(st, [1, 2])
+    if not in_poss.any():
+        return None
     sides, st = ev["event_side"].to_numpy()[in_poss], st[in_poss]
     votes = {s: int(((sides == s) & (st == 1)).sum() + ((sides != s) & (st == 2)).sum()) for s in SIDES}
     best = max(votes, key=votes.get)
@@ -115,6 +121,21 @@ def team_a_side(events_half: pd.DataFrame, ball_half: pd.DataFrame, half: int) -
     if agree < 0.9:
         raise ValueError(f"half {half}: ball status agrees with only {agree:.1%} of events")
     return best
+
+
+def linked_a_side(pos: pd.DataFrame, earlier: pd.DataFrame, half: int) -> str:
+    """Side of team A in this half, from players already named in the earlier half."""
+    team = earlier.drop_duplicates("player_id").set_index("player_id")["team"].astype(str)
+    now = pos.drop_duplicates("player_id")
+    now = now[now["player_id"].isin(team.index)]
+    is_a = now["player_id"].map(team) == "A"
+    side, other = now["team_side"].astype(str), {"left": "right", "right": "left"}
+    votes = set(side.where(is_a, side.map(other)))
+    if len(votes) != 1:
+        raise ValueError(f"half {half}: {len(now)} shared players point to {votes or 'no side'} as team A")
+    a_side = votes.pop()
+    print(f"half {half}: no possession codes; team A = '{a_side}' side (all {len(now)} shared players agree)")
+    return a_side
 
 
 def side_to_team(side: pd.Series, a_side: str) -> pd.Categorical:
@@ -137,6 +158,11 @@ def ingest(match: int) -> None:
         ev = events[events["half"] == half].copy()
 
         a_side = team_a_side(ev, ball, half)
+        if a_side is None and pos_parts:
+            a_side = linked_a_side(pos, pos_parts[0], half)
+        elif a_side is None:
+            a_side = "right"
+            print(f"half {half}: no possession codes; calling the 'right' side team A")
         pos["team"] = side_to_team(pos["team_side"], a_side)
 
         # Event side: use the actor's GSR side where the player is known (fixes OUT events,

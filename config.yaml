@@ -63,6 +63,7 @@ ball:
     team_a: 1        # team A in possession
     team_b: 2        # team B in possession
     contested: 3
+  status_lag_frames: 5       # status can still show the old team at the event frame
 
 smoothing:
   # 25 frames = 1.0 s at 25 fps. Chosen with scripts/check_smooth.py on M7:
