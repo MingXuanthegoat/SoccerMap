@@ -64,7 +64,7 @@ Facts that matter:
 1. `src/download.py` – fetch from Hugging Face (revision `v1.2`).
 2. `src/ingest.py` – JSON/npz → `outputs/<match>/positions_raw.parquet` (grid positions, no velocity), `ball.parquet`, `events.parquet`.
 3. `src/smooth.py` – `positions_raw.parquet` → `positions.parquet` (the contract table). Savitzky–Golay (window 25 frames = 1 s, order 2) on x, y per continuous run of each player's track; vx, vy from the filter's derivative; speed > 12 m/s keeps the row but sets vx, vy, speed to NaN (12, not 10: a real sustained sprint in M7 peaks at ~10 m/s; glitches are far higher).
-4. `src/possession.py`, `src/shape.py`, `src/pitch_control.py` → `frame_stats.parquet` (25 fps; export at 5 Hz for display).
+4. `src/frame_stats.py` runs `src/possession.py`, `src/shape.py`, `src/pitch_control.py` → `frame_stats.parquet` (25 fps; export at 5 Hz for display). ~2.5 min per match. Check with `scripts/check_frame_stats.py`.
 5. `src/features.py` → one row per ball event, all matches → `outputs/features.parquet`.
 6. `src/train_shot_model.py` → `outputs/model/` with metrics and calibration plot.
 7. `src/threat.py` → xT per event and momentum per frame for the demo match.
@@ -78,15 +78,15 @@ Facts that matter:
 - events: match_id, half, frame, label, team, team_side, player_id
 
 `team` is "A"/"B" and stays the same across halves; `team_side` is "left"/"right" for that half.
-- frame_stats: match_id, half, frame, possession, width, length, compactness, line_height, control_left, control_right, momentum
+- frame_stats: match_id, half, frame, possession ("A"/"B", missing = dead ball), then per team (`_a`/`_b`): width, length, line_height (m), compactness (m²), control (fraction, sums to 1). Stage 7 adds momentum_a, momentum_b.
 - player_stats: match_id, half, frame, player_id, distance, hs_distance, sprints, top_speed, passes, passes_completed_est, crosses, high_passes, carries, headers, shots, tackles, blocks, presses, xt_added, time_def/mid/att_third
 
 The positions table is the contract between data and analytics. A future vision pipeline must produce the same table.
 
 ## Analytics definitions (thresholds live in config.yaml)
-- Possession: team of the last labelled ball action; switches on the other team's action; out of play pauses the clock; nearest player to the ball breaks ties. Report how often this agrees with the provider's ball `status` (1/2) as a validation figure in the README.
-- Pitch control: Voronoi of the 22 players per frame (stretch: speed-aware model).
-- Team shape (exclude goalkeepers): width, length, convex hull area, defensive line height.
+- Possession: team of the last labelled ball action; switches on the other team's action; nearest player to the ball breaks ties (never needed in M7). The clock pauses on OUT/GOAL and on ball `status` 0, because some stoppages (often after a shot) have no OUT event. M7: 90.4 % agreement with `status` 1/2 (87.0 % / 93.7 % per half), A share 41.5 % vs provider 43.6 %. Not fully independent: ingest used the same status to name teams A/B. Report how often this agrees with the provider's ball `status` (1/2) as a validation figure in the README.
+- Pitch control: Voronoi of the 22 players per frame, measured on a 1 m grid (nearest player owns the cell, exact ties split). Ignores player speed (stretch: speed-aware model).
+- Team shape (exclude goalkeepers, clip to pitch): width, length, compactness = convex hull area, line height = mean distance of the 4 deepest outfielders from their own goal line (heuristic: assumes a back four).
 - Momentum: rolling 3-minute sum of xT added per team.
 - High speed > 5.5 m/s; sprint > 7 m/s for ≥ 1 s; press = within 3 m of the ball carrier while closing in.
 - Pass completed (estimate): next ball action is by a teammate.

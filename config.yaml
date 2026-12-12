@@ -72,6 +72,15 @@ smoothing:
   savgol_polyorder: 2
   max_speed_mps: 12.0        # above this: keep the row, set vx, vy, speed to NaN
 
+possession:
+  stop_labels: [OUT, GOAL]   # ball status 0 also stops the clock
+
+shape:
+  line_height_players: 4     # deepest outfielders averaged (heuristic)
+
+pitch_control:
+  cell_m: 1.0
+
 thresholds:
   high_speed_mps: 5.5
   sprint_speed_mps: 7.0
