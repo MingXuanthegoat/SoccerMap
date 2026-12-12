@@ -96,9 +96,9 @@ shot_model:
 
 web:
   out: web/data
-  half: 2
-  start_frame: 45354         # 60 s before team A's goal at 46854
-  end_frame: 47229           # 15 s after it
+  before_goal_s: 60          # one clip per goal
+  after_goal_s: 15
+  default_goal: 3            # shown first; goals are numbered from 1 in match order
   crop_width_px: [1440, 1920]   # narrowest (most zoom) and widest view
   smooth_frames: 35          # camera smoothing (gaussian sigma)
   fade_px: 80                # black corners fade to navy

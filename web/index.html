@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>SoccerMap – live match analytics</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p id="missing" hidden>No match data yet. Run <code>python -m src.export_web</code>, then reload this page.</p>
+<div id="stage">
+  <video id="video" muted loop playsinline autoplay></video>
+  <canvas id="rings" width="1920" height="1080"></canvas>
+
+  <section class="panel chip" id="p-score">
+    <b>TEAM A</b><strong id="score"></strong><b class="team-b">TEAM B</b><span id="clock"></span>
+  </section>
+  <section class="panel chip" id="p-event">
+    <i id="event-mark"></i><b id="event-name"></b><small id="event-team"></small>
+  </section>
+
+  <section class="panel bar-top" id="p-possession">
+    <h2>POSSESSION</h2>
+    <div class="numbers"><span id="poss-a"></span><span id="poss-b" class="team-b"></span></div>
+    <div class="split"><i id="poss-bar"></i><i></i></div>
+    <div class="holder"><i id="holder-dot"></i><span id="holder"></span></div>
+  </section>
+  <section class="panel bar-top" id="p-control">
+    <h2>PITCH CONTROL</h2>
+    <div class="numbers"><span id="ctrl-a"></span><span id="ctrl-b" class="team-b"></span></div>
+    <div class="box"><canvas id="control"></canvas></div>
+  </section>
+  <section class="panel bar-top" id="p-stats">
+    <h2>MATCH STATS</h2>
+    <div class="rows" id="stats"></div>
+  </section>
+  <section class="panel bar-top" id="p-momentum">
+    <h2>MOMENTUM <em id="sample">SAMPLE DATA</em></h2>
+    <div class="box"><canvas id="momentum"></canvas></div>
+  </section>
+  <section class="panel bar-top" id="p-pitch"><canvas id="pitch"></canvas></section>
+
+  <div id="controls">
+    <button id="play">Pause</button>
+    <select id="goal" aria-label="Goal to watch"></select>
+    <input id="seek" type="range" min="0" step="1" aria-label="Position in clip">
+    <span id="time"></span>
+    <button id="toggle-rings">Hide rings</button>
+    <button id="reset">Reset layout</button>
+  </div>
+</div>
+<script src="data/goals.js"></script>
+<script src="player.js"></script>
+</body>
+</html>

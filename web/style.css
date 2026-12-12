@@ -1,0 +1,75 @@
+@font-face { font-family: 'Barlow Condensed'; src: url(fonts/BarlowCondensed-Medium.ttf); font-weight: 500 }
+@font-face { font-family: 'Barlow Condensed'; src: url(fonts/BarlowCondensed-SemiBold.ttf); font-weight: 600 }
+@font-face { font-family: 'Barlow Condensed'; src: url(fonts/BarlowCondensed-Bold.ttf); font-weight: 700 }
+
+:root {
+  --a: #f4f6f8;
+  --b: #3f86ff;
+  --b-text: #7db0ff;
+  --muted: #9aa7ba;
+  --panel: rgba(7, 12, 22, .84);
+  --font: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #fff; font-family: var(--font); font-variant-numeric: tabular-nums }
+#missing { position: absolute; inset: 0; margin: auto; height: 2em; text-align: center; font-size: 24px }
+
+/* Everything is laid out on a 1920 x 1080 stage that player.js scales to the window. */
+#stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden }
+video, #rings { position: absolute; inset: 0; width: 1920px; height: 1080px }
+#rings { pointer-events: none }
+
+/* --s is the panel's size relative to its default, so 1em = 1 stage pixel at default size. */
+.panel {
+  position: absolute; display: flex; flex-direction: column; overflow: hidden;
+  padding: 13em 16em 11em; font-size: calc(1px * var(--s));
+  background: var(--panel); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px;
+  cursor: grab; touch-action: none; user-select: none;
+}
+.panel:hover, .panel.active { border-color: rgba(125, 176, 255, .75) }
+.panel.active { cursor: grabbing }
+.bar-top::before { content: ''; position: absolute; left: 16em; top: 0; width: 90em; height: 3px; background: linear-gradient(90deg, var(--a) 50%, var(--b) 50%) }
+.grip { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none }
+.grip::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border: solid rgba(255, 255, 255, .55); border-width: 0 2px 2px 0 }
+.chip .grip::after { opacity: 0 }
+.chip:hover .grip::after { opacity: 1 }
+.team-b { color: var(--b-text) }
+
+.chip { flex-direction: row; align-items: center; padding: 0 20em; border-radius: 14px; white-space: nowrap; border-color: transparent }
+.chip b { font-size: 25em; font-weight: 700; letter-spacing: .02em }
+#p-score strong { font-size: 33em; font-weight: 700; margin: 0 .8em }
+#p-score span { margin-left: auto; font-size: 23em; font-weight: 500; color: #b4bdca }
+#p-event { padding: 0 14em }
+#p-event i { width: 5em; height: 17em; border-radius: 2px; margin-right: 11em }
+#p-event b { font-size: 22em; font-weight: 600 }
+#p-event small { margin-left: auto; font-size: 18em; font-weight: 600 }
+
+h2 { margin: 0; font-size: 19em; line-height: 1; letter-spacing: .04em; white-space: nowrap }
+h2 em { font: 700 .7em/1.1 var(--font); color: #1b1300; background: #ffbe3c; border-radius: 4px; padding: .25em .6em; margin-left: .6em }
+.numbers { display: flex; justify-content: space-between; margin-top: auto; font-weight: 700; line-height: 1 }
+.numbers span { font-size: 46em }
+.numbers small { font-size: .5em; font-weight: 500; margin-left: .1em }
+#p-control .numbers span { font-size: 36em }
+.split { display: flex; gap: 3px; height: 16em; margin: 8em 0 9em }
+.split i { border-radius: 3px }
+.split i:first-child { background: var(--a) }
+.split i:last-child { background: var(--b); flex: 1 }
+.holder { display: flex; align-items: center; gap: 10em; line-height: 1 }
+.holder i { width: 13em; height: 13em; border-radius: 50% }
+.holder span { font-size: 17em; font-weight: 500 }
+.box { flex: 1; min-height: 0; margin-top: 6em; display: flex; background: rgba(0, 0, 0, .2); border: 1px solid rgba(255, 255, 255, .09); border-radius: 5px }
+#p-control .box { margin-top: 4em }
+canvas { display: block; flex: 1; min-height: 0; width: 100% }
+.rows { flex: 1; display: flex; flex-direction: column; margin-top: 4em }
+.rows div { flex: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border-top: 1px solid rgba(255, 255, 255, .1); line-height: 1 }
+.rows div:first-child { border: 0 }
+.rows b { font-size: 20em }
+.rows span { font-size: 17em; font-weight: 500; color: #dbe2ec }
+.rows b:last-child { text-align: right }
+
+#controls { position: absolute; inset: auto 0 0; height: 40px; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: rgba(5, 9, 18, .88); font-size: 18px; font-weight: 500 }
+#controls input { flex: 1; height: 20px; accent-color: var(--b) }
+#controls button, #controls select { font: 600 17px/1.2 var(--font); color: #fff; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .2); border-radius: 6px; padding: 4px 14px; min-width: 70px; cursor: pointer }
+#controls button:hover, #controls select:hover { background: rgba(255, 255, 255, .18) }
+#controls button:focus-visible, #controls select:focus-visible { outline: 2px solid var(--b-text) }
+#controls option { background: #0b121c }

@@ -70,14 +70,15 @@ Facts that matter:
 7. `src/threat.py` → xT per event and momentum per frame for the demo match.
 8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet`.
 9. `src/events.py`, `src/charts.py` → highlight clips and post-match PNGs.
-10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/clip.mp4` + `data.js` (gitignored) for the 75 s segment set in config `web`. ~2.5 min; `--data-only` skips the video. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
+10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/goal_N.mp4` + `goal_N.js` per goal (60 s before to 15 s after, config `web`) and `goals.js`, the menu (all gitignored). ~3.5 min per goal; `--goal N` builds one, `--data-only` skips the video. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
 
 ### Web player
-- One data entry per video frame (25 fps). The player looks everything up by `requestVideoFrameCallback` mediaTime, so overlays cannot drift. `data.js` is a script, not JSON, so the page works from `file://`.
+- Goal menu in the controls bar: M7's 5 goals, all in the 2nd half, numbered in match order. It lists only goals with both a clip and data. Goal 3 opens first.
+- One data entry per video frame (25 fps). The player looks everything up by `requestVideoFrameCallback` mediaTime, so overlays cannot drift. The data files are scripts, not JSON, so the page works from `file://`.
 - Momentum is invented and tagged SAMPLE DATA until stage 7 exists; then replace `sample_momentum` and set `momentumIsSample` to false.
 - Pitch control graph: last 15 s, and its scale fits that window (ends printed at the right), so its areas are not the true shares; the numbers above it are.
 - Camera: a smoothed crop that follows the ball. The black corners belong to the stitched panorama; what the crop cannot avoid fades to navy.
-- Rings: own calibration in `calibration/<match>_<half>.yaml` (line crossings and feet marked by eye), because GSR `bbox_image` is up to ~45 px off. Feet error median ~8 px, max ~41 px in the panorama. Only M7's 2nd half is calibrated; another segment needs new marks where players go.
+- Rings: own calibration in `calibration/<match>_<half>.yaml` (line crossings and feet marked by eye), because GSR `bbox_image` is up to ~45 px off. Feet error median ~8 px, max ~41 px in the panorama. Only M7's 2nd half is calibrated, with feet marked around goal 3: by eye, rings on the other goals are usable but looser on the left side of the pitch.
 
 ### Table contracts
 - positions: match_id, half, frame, t_sec, player_id, team, team_side, role, x_m, y_m, vx, vy, speed
