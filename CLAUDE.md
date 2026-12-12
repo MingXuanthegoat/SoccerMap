@@ -1,7 +1,7 @@
 # SoccerMap
 
 Weekend portfolio MVP (Sat 12 – Sun 13 Dec 2026): live football analytics on SoccerTrack v2.
-Footage plays on the left; a top-down pitch with live panels plays on the right, in sync.
+Footage fills the screen; a top-down pitch and live panels are laid over it, in sync, and can be moved and resized.
 Analytics only. No computer vision this weekend: player positions come from SoccerTrack's labels.
 
 ## Goals
@@ -10,7 +10,7 @@ Analytics only. No computer vision this weekend: player positions come from Socc
 - A clickable player stats card, counted from kickoff up to the current frame.
 - One trained model: shot-likelihood classifier, driving expected threat (xT) and momentum.
 - Post-match charts (heatmaps, average formation, pass network, distance) and highlight clips.
-- Demo MP4 (60–90 s) and a small web player. README with model results and limitations.
+- A web player (the main product) and a demo MP4 (60–90 s) recorded from it. README with model results and limitations.
 
 ## Non-goals (do not build unless asked)
 - Detection, tracking, homography or any vision pipeline (future work).
@@ -64,13 +64,20 @@ Facts that matter:
 1. `src/download.py` – fetch from Hugging Face (revision `v1.2`).
 2. `src/ingest.py` – JSON/npz → `outputs/<match>/positions_raw.parquet` (grid positions, no velocity), `ball.parquet`, `events.parquet`.
 3. `src/smooth.py` – `positions_raw.parquet` → `positions.parquet` (the contract table). Savitzky–Golay (window 25 frames = 1 s, order 2) on x, y per continuous run of each player's track; vx, vy from the filter's derivative; speed > 12 m/s keeps the row but sets vx, vy, speed to NaN (12, not 10: a real sustained sprint in M7 peaks at ~10 m/s; glitches are far higher).
-4. `src/frame_stats.py` runs `src/possession.py`, `src/shape.py`, `src/pitch_control.py` → `frame_stats.parquet` (25 fps; export at 5 Hz for display). ~2.5 min per match. Check with `scripts/check_frame_stats.py`.
+4. `src/frame_stats.py` runs `src/possession.py`, `src/shape.py`, `src/pitch_control.py` → `frame_stats.parquet` (25 fps). ~2.5 min per match. Check with `scripts/check_frame_stats.py`.
 5. `src/features.py` → one row per ball event, all matches → `outputs/features.parquet`.
 6. `src/train_shot_model.py` → `outputs/model/` with metrics and calibration plot.
 7. `src/threat.py` → xT per event and momentum per frame for the demo match.
 8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet`.
 9. `src/events.py`, `src/charts.py` → highlight clips and post-match PNGs.
-10. `src/render.py` → demo MP4. `src/export_web.py` → 5 Hz JSON for `web/`.
+10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/clip.mp4` + `data.js` (gitignored) for the 75 s segment set in config `web`. ~2.5 min; `--data-only` skips the video. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
+
+### Web player
+- One data entry per video frame (25 fps). The player looks everything up by `requestVideoFrameCallback` mediaTime, so overlays cannot drift. `data.js` is a script, not JSON, so the page works from `file://`.
+- Momentum is invented and tagged SAMPLE DATA until stage 7 exists; then replace `sample_momentum` and set `momentumIsSample` to false.
+- Pitch control graph: last 15 s, and its scale fits that window (ends printed at the right), so its areas are not the true shares; the numbers above it are.
+- Camera: a smoothed crop that follows the ball. The black corners belong to the stitched panorama; what the crop cannot avoid fades to navy.
+- Rings: own calibration in `calibration/<match>_<half>.yaml` (line crossings and feet marked by eye), because GSR `bbox_image` is up to ~45 px off. Feet error median ~8 px, max ~41 px in the panorama. Only M7's 2nd half is calibrated; another segment needs new marks where players go.
 
 ### Table contracts
 - positions: match_id, half, frame, t_sec, player_id, team, team_side, role, x_m, y_m, vx, vy, speed
@@ -89,7 +96,9 @@ The positions table is the contract between data and analytics. A future vision 
 - Team shape (exclude goalkeepers, clip to pitch): width, length, compactness = convex hull area, line height = mean distance of the 4 deepest outfielders from their own goal line (heuristic: assumes a back four).
 - Momentum: rolling 3-minute sum of xT added per team.
 - High speed > 5.5 m/s; sprint > 7 m/s for ≥ 1 s; press = within 3 m of the ball carrier while closing in.
-- Pass completed (estimate): next ball action is by a teammate.
+- Passes = PASS + HIGH PASS + CROSS. Pass completed (estimate): next ball action is by a teammate and is not OUT.
+- Shots = SHOT + GOAL (a goal has no separate SHOT event). On target (estimate, no label in the data): a goal, or a shot whose next touch is the opposing goalkeeper, with the ball tipped out or still live for 1 s. M7: A 6 of 11, B 8 of 16. Known miss: a likely team A save at 2nd half frame 32022, where play stopped straight after, so A is probably one too low.
+- Estimated stats are counted only once the next action has happened.
 
 ## Shot-likelihood model
 - Rows: one per ball event. Label: acting team records a shot (or goal) within 10 s.
@@ -111,5 +120,5 @@ The positions table is the contract between data and analytics. A future vision 
 - Explain non-obvious fixes in the commit message; the author will be asked about them in interviews.
 
 ## Weekend checkpoints
-- Saturday night: a rendered video with the four live panels exists. Cut line if not: ball-only model, finish render Sunday morning.
-- Sunday midday: the player card works. Cut line if not: featured player in the MP4 only, drop the web player, ship 2 highlight types.
+- Saturday night: a player with the four live panels exists (done, momentum still sample data). Cut line if not: ball-only model, finish render Sunday morning.
+- Sunday midday: the player card works. Cut line if not: featured player only, ship 2 highlight types.

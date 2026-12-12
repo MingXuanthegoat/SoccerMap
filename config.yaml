@@ -94,5 +94,14 @@ shot_model:
   label_horizon_s: 10
   shot_labels: [SHOT, GOAL]
 
-export:
-  display_hz: 5
+web:
+  out: web/data
+  half: 2
+  start_frame: 45354         # 60 s before team A's goal at 46854
+  end_frame: 47229           # 15 s after it
+  crop_width_px: [1440, 1920]   # narrowest (most zoom) and widest view
+  smooth_frames: 35          # camera smoothing (gaussian sigma)
+  fade_px: 80                # black corners fade to navy
+  control_window_s: 15
+  control_smooth_frames: 5
+  ball_trail_frames: 25

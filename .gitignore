@@ -22,7 +22,7 @@ outputs/
 *.joblib
 *.lgb
 *.onnx
-# Generated 5 Hz JSON for the web player (rebuilt by src/export_web.py)
+# Generated clip and data for the web player (rebuilt by src/export_web.py)
 web/data/
 
 # --- Hugging Face local cache / credentials ---
