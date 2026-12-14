@@ -71,7 +71,7 @@ Facts that matter:
 5. `src/features.py` → one row per ball event, all matches → `outputs/features.parquet` (20,346 rows, ~20 s). Check with `scripts/check_features.py`.
 6. `src/train_shot_model.py` → `outputs/model/`: `shot_full.txt` (used for xT), `shot_ball.txt` (baseline), `metrics.json`, calibration plots. ~7 s. Plain run tunes on validation; `--test` scores the saved models on M7 + M9. Check with `scripts/check_shot_model.py`.
 7. `src/threat.py` → `threat.parquet` (xT per action) and `momentum_a`, `momentum_b` added to `frame_stats.parquet`. Rerun it after stage 4, which rewrites that file without them. Check with `scripts/check_threat.py`.
-8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet`.
+8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet` (~3 s; needs stages 4 and 7). Check with `scripts/check_player_stats.py`.
 9. `src/events.py`, `src/charts.py` → highlight clips and post-match PNGs.
 10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/goal_N.mp4` + `goal_N.js` per goal (60 s before to 15 s after, config `web`) and `goals.js`, the menu (all gitignored). ~3.5 min per goal; `--goal N` builds one, `--data-only` skips the video: it reuses the crops saved with the clip (`goal_N_crops.npy`) so the rings still fit, and stops if the clip covers other frames. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
 
@@ -79,6 +79,7 @@ Facts that matter:
 - Goal menu in the controls bar: M7's 5 goals, all in the 2nd half, numbered in match order. It lists only goals with both a clip and data. Goal 3 opens first.
 - One data entry per video frame (25 fps). The player looks everything up by `requestVideoFrameCallback` mediaTime, so overlays cannot drift. The data files are scripts, not JSON, so the page works from `file://`.
 - Momentum graph: A minus B, one value per second, drawn 1–2 s late so it never shows the future. Fixed scale `web.momentum_scale` (M7 runs from -3.04 to 2.67). The panel's two numbers are each team's xT gains over the last 3 minutes, so the line is their difference.
+- Player card: click a player on the footage or a dot on the pitch (Escape or × closes). Numbers update once per second, up to 1 s late, never early. Heatmap (5 m cells, brightness relative to that player) and pass map face the same way as the main pitch: both halves are turned to the direction the team attacks in the half being shown. A pass arrow ends where the next event happens, so its tip is an estimate. Totals are not adjusted for minutes played.
 - Pitch control graph: last 15 s, and its scale fits that window (ends printed at the right), so its areas are not the true shares; the numbers above it are.
 - Camera: a smoothed crop that follows the ball. The black corners belong to the stitched panorama; what the crop cannot avoid fades to navy.
 - Rings: own calibration in `calibration/<match>_<half>.yaml` (line crossings and feet marked by eye), because GSR `bbox_image` is up to ~45 px off. Feet error median ~8 px, max ~41 px in the panorama. Only M7's 2nd half is calibrated, with feet marked around goal 3: by eye, rings on the other goals are usable but looser on the left side of the pitch.
@@ -91,7 +92,7 @@ Facts that matter:
 `team` is "A"/"B" and stays the same across halves; `team_side` is "left"/"right" for that half.
 - frame_stats: match_id, half, frame, possession ("A"/"B", missing = dead ball), then per team (`_a`/`_b`): width, length, line_height (m), compactness (m²), control (fraction, sums to 1). Stage 7 adds momentum_a, momentum_b.
 - threat: match_id, event (row number in events), half, frame, label, team, player_id, before, after, xt, counted_frame
-- player_stats: match_id, half, frame, player_id, distance, hs_distance, sprints, top_speed, passes, passes_completed_est, crosses, high_passes, carries, headers, shots, tackles, blocks, presses, xt_added, time_def/mid/att_third
+- player_stats: match_id, half, frame, player_id, distance (m), top_speed (m/s), passes, passes_judged (outcome known), passes_completed_est, shots, tackles, blocks, presses, xt_added
 
 The positions table is the contract between data and analytics. A future vision pipeline must produce the same table.
 
@@ -100,7 +101,9 @@ The positions table is the contract between data and analytics. A future vision 
 - Pitch control: Voronoi of the 22 players per frame, measured on a 1 m grid (nearest player owns the cell, exact ties split). Ignores player speed (stretch: speed-aware model).
 - Team shape (exclude goalkeepers, clip to pitch): width, length, compactness = convex hull area, line height = mean distance of the 4 deepest outfielders from their own goal line (heuristic: assumes a back four).
 - Momentum: rolling 3-minute sum of each team's xT **gains**; starts at 0 in each half; a gain counts once the next event has happened. Losses are left out because every attack without a shot ends at 0, so its xT sums to minus its starting chance: all 46 M7 attacks that passed 20 % without a shot came out negative. It mostly follows shots (correlation with the shot count difference 0.93; say so in the README).
-- High speed > 5.5 m/s; sprint > 7 m/s for ≥ 1 s; press = within 3 m of the ball carrier while closing in.
+- Distance = smoothed speed added up (adding the steps between positions gives about 8 % more for a typical M7 player; no ground truth to say which is right). High-speed distance and sprints were dropped from the card.
+- Press (heuristic): an opposing outfielder within 3 m of the ball carrier and closing in faster than 1 m/s; presses by one player less than 1 s apart are one. Carrier = player of the last ball action, only while the ball is within 2 m of them (after a pass it has left them). M7: 674 (A 352, B 322); other closing speeds move it roughly between 510 and 750.
+- Events without a player_id (9 in M7) are credited to nobody.
 - Passes = PASS + HIGH PASS + CROSS. Pass completed (estimate): next ball action is by a teammate and is not OUT.
 - Shots = SHOT + GOAL (a goal has no separate SHOT event). On target (estimate, no label in the data): a goal, or a shot whose next touch is the opposing goalkeeper, with the ball tipped out or still live for 1 s. M7: A 6 of 11, B 8 of 16. Known miss: a likely team A save at 2nd half frame 32022, where play stopped straight after, so A is probably one too low.
 - Estimated stats are counted only once the next action has happened.

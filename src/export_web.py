@@ -23,8 +23,11 @@ import pandas as pd
 from src import calibration, camera
 from src.config import ROOT, load_config, raw_path
 from src.match_stats import classify, running_totals
+from src.player_stats import pass_lines
 
 SIZE = (1920, 1080)
+CARD = ["distance", "top_speed", "passes", "accuracy", "shots", "xt_added", "tackles", "blocks", "presses"]
+HEAT_CELLS = (21, 14)   # about 5 m squares
 
 
 def r(a, digits: int = 1) -> list:
@@ -62,16 +65,45 @@ def write_clip(video: cv2.VideoCapture, frames: np.ndarray, crops: np.ndarray,
 
 
 def player_rows(pos: pd.DataFrame, cal: calibration.Calibration, crops: np.ndarray,
-                start: int) -> list[list]:
+                start: int, roster: list[int]) -> list[list]:
     """Per frame, one row per player: is_a, is_keeper, x_m, y_m, then ring centre (px) and
-    pixels per metre along x and y, in the 1920 x 1080 clip."""
+    pixels per metre along x and y, in the 1920 x 1080 clip, then the player's place in roster."""
     xy = pos[["x_m", "y_m"]].to_numpy(float)
     i = pos["frame"].to_numpy() - start
     zoom = (SIZE[0] / crops[i, 2])[:, None]
     uv = (cal.feet(xy) - crops[i, :2]) * zoom
     rows = np.c_[pos["team"].eq("A"), pos["role"].eq("goalkeeper"), xy.round(2),
-                 uv.round(1), (cal.axes(xy) * zoom).round(1)]
+                 uv.round(1), (cal.axes(xy) * zoom).round(1), pos["player_id"].map(roster.index)]
     return [g.tolist() for g in np.split(rows, np.flatnonzero(np.diff(i)) + 1)]
+
+
+def player_cards(stats: pd.DataFrame, passes: pd.DataFrame, pos: pd.DataFrame, roster: list[int],
+                 half: int, frames: np.ndarray, fps: int) -> list[dict]:
+    """Per player in roster: stats, one row of CARD values per second of the clip; heat, frames spent
+    in each cell before the clip (row by row); passes, [clip frame it shows from, x, y, x2, y2,
+    completed]. Positions are turned so the player's team attacks +x."""
+    def until(t: pd.DataFrame, when: str, last: int) -> pd.Series:
+        return (t["half"] < half) | ((t["half"] == half) & (t[when] <= last))
+
+    seconds, cards = frames[::fps], []
+    nx, ny = HEAT_CELLS
+    for player in roster:
+        s = stats[(stats["player_id"] == player) & until(stats, "frame", frames[-1])]
+        s = s.assign(accuracy=100 * s["passes_completed_est"] / s["passes_judged"].replace(0, np.nan))
+        # The latest row up to each second; none before a substitute comes on
+        clock = np.where(s["half"] < half, 0, s["frame"])
+        at = np.searchsorted(clock, seconds, "right") - 1
+        rows = [[None if pd.isna(v) else round(float(v), 2) for v in s[CARD].iloc[i]] if i >= 0 else None for i in at]
+        p = pos[(pos["player_id"] == player) & until(pos, "frame", frames[0] - 1)]
+        flip = np.where(p["team_side"] == "left", 1, -1)
+        i = ((p["x_m"] * flip / 105 + .5) * nx).astype(int).clip(0, nx - 1)
+        j = ((p["y_m"] * flip / 68 + .5) * ny).astype(int).clip(0, ny - 1)
+        own = passes[(passes["player_id"] == player) & until(passes, "known", frames[-1])]
+        shown = np.where(own["half"] < half, 0, (own["known"] - frames[0]).clip(lower=0)).astype(int)
+        lines = own[["x", "y", "x2", "y2"]].to_numpy(float).round(1).tolist()
+        cards.append({"id": player, "stats": rows, "heat": np.bincount(j * nx + i, minlength=nx * ny).tolist(),
+                      "passes": [[int(f), *line, int(c)] for f, line, c in zip(shown, lines, own["completed"])]})
+    return cards
 
 
 def find_goals(events: pd.DataFrame) -> list[dict]:
@@ -103,8 +135,8 @@ def export(match: int, goal: dict, clip: bool = True) -> None:
     d = ROOT / cfg["paths"]["outputs"] / str(match)
     out = ROOT / web["out"]
     out.mkdir(parents=True, exist_ok=True)
-    pos, ball, events, stats = (pd.read_parquet(d / f"{n}.parquet")
-                                for n in ("positions", "ball", "events", "frame_stats"))
+    pos, ball, events, stats, totals_by_player = (pd.read_parquet(d / f"{n}.parquet") for n in (
+        "positions", "ball", "events", "frame_stats", "player_stats"))
     t0 = time.time()
 
     # Camera path, with a margin so the smoothing has no edge effect
@@ -148,10 +180,13 @@ def export(match: int, goal: dict, clip: bool = True) -> None:
     minutes = ball.groupby("half")["frame"].max() / fps / 60
     before_min = float(minutes[minutes.index < half].sum())
     trail = web["ball_trail_frames"]
+    roster = sorted(now["player_id"].unique().tolist())
 
     data = {
         "fps": fps, "half": half, "start": int(frames[0]), "n": len(frames),
-        "players": player_rows(now, cal, crops, int(frames[0])),
+        "players": player_rows(now, cal, crops, int(frames[0]), roster),
+        "cards": player_cards(totals_by_player, pass_lines(classified, ball), pos, roster, half, frames, fps),
+        "heatCells": HEAT_CELLS,
         "trail": trail,
         "ball": r(ball_h.loc[frames[0] - trail:frames[-1]], 2),
         "possession": r(s["share"].loc[frames]), "held": s["held"].loc[frames].tolist(),

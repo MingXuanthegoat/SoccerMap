@@ -70,6 +70,21 @@ canvas { display: block; flex: 1; min-height: 0; width: 100% }
 .rows span { font-size: 17em; font-weight: 500; color: #dbe2ec }
 .rows b:last-child { text-align: right }
 
+.panel[hidden] { display: none }
+#p-player h2 { display: flex; align-items: center; font-size: 22em }
+#card-mark { width: .25em; height: .85em; border-radius: 2px; margin-right: .5em }
+#p-player button { font: inherit; color: #fff; background: none; border: 0; cursor: pointer }
+#p-player button:focus-visible { outline: 2px solid var(--b-text) }
+#card-close { margin-left: auto; padding: 0 .3em; line-height: 1 }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9em 0; margin: 12em 0 11em; line-height: 1 }
+.facts b { display: block; font-size: 27em }
+.facts small { font-size: .55em; font-weight: 500; margin-left: .15em }
+.facts span { font-size: 15em; font-weight: 500; color: #dbe2ec }
+.tabs { display: flex; align-items: center; gap: 6em; margin-bottom: 7em }
+#p-player .tabs button { font: 600 16em/1.2 var(--font); padding: .2em .7em; border-radius: 4px; color: var(--muted) }
+#p-player .tabs button[aria-pressed=true] { color: #fff; background: rgba(255, 255, 255, .16) }
+.tabs span { margin-left: auto; font-size: 15em; font-weight: 500; color: var(--muted) }
+
 #controls { position: absolute; inset: auto 0 0; height: 40px; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: rgba(5, 9, 18, .88); font-size: 18px; font-weight: 500 }
 #controls input { flex: 1; height: 20px; accent-color: var(--b) }
 #controls button, #controls select { font: 600 17px/1.2 var(--font); color: #fff; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .2); border-radius: 6px; padding: 4px 14px; min-width: 70px; cursor: pointer }

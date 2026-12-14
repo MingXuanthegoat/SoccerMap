@@ -43,7 +43,7 @@ def rings(data: dict, clip: str, n: int) -> np.ndarray:
         video.set(cv2.CAP_PROP_POS_FRAMES, int(f))
         im = video.read()[1]
         for p in data["players"][f]:
-            u, v, ux, vx, uy, vy = p[4:]
+            u, v, ux, vx, uy, vy = p[4:10]
             pts = np.c_[u + .8 * (ux * np.cos(a) + uy * np.sin(a)), v + .8 * (vx * np.cos(a) + vy * np.sin(a))]
             cv2.polylines(im, [np.round(pts).astype(int)], True, (0, 255, 255) if p[0] else (255, 80, 255), 2)
         cv2.putText(im, f"{f}", (20, 60), 0, 2, (255, 255, 255), 4)
@@ -69,6 +69,26 @@ def shot_strips(cl: pd.DataFrame, positions: pd.DataFrame, cfg: dict, match: int
             rows.append(row)
         for k in range(0, len(rows), 5):
             cv2.imwrite(str(d / f"check_web_shots_{half}_{k // 5}.png"), np.vstack(rows[k:k + 5])[::2, ::2])
+
+
+def check_cards(data: dict, d: Path, half: int, start: int) -> None:
+    """Every player card against player_stats and positions, at the clip's first, middle and last second."""
+    stats, pos = (pd.read_parquet(d / f"{n}.parquet") for n in ("player_stats", "positions"))
+    for second in (0, data["n"] // 50, (data["n"] - 1) // data["fps"]):
+        frame = start + second * data["fps"]
+        s = stats[(stats["half"] == half) & (stats["frame"] == frame)].set_index("player_id")
+        assert len(s) == len(data["players"][second * data["fps"]])
+        for row in data["players"][second * data["fps"]]:
+            card = data["cards"][int(row[10])]
+            got, w = card["stats"][second], s.loc[card["id"]]
+            want = [w.distance, w.top_speed, w.passes, 100 * w.passes_completed_est / w.passes_judged if w.passes_judged else None,
+                    w.shots, w.xt_added, w.tackles, w.blocks, w.presses]
+            assert all(a is b or abs(a - b) < .006 for a, b in zip(got, want)), (card["id"], got, want)
+            assert sum(p[0] <= second * data["fps"] for p in card["passes"]) == w.passes_judged, card["id"]
+    earlier = pos[(pos["half"] < half) | ((pos["half"] == half) & (pos["frame"] < start))].groupby("player_id").size()
+    for card in data["cards"]:
+        assert sum(card["heat"]) == earlier.get(card["id"], 0), card["id"]
+    print(f"{len(data['cards'])} player cards match player_stats; heatmaps hold every earlier frame")
 
 
 def check_goal(goal: dict, web: Path, events: pd.DataFrame, fs: pd.DataFrame, out: Path) -> None:
@@ -104,6 +124,7 @@ def check_goal(goal: dict, web: Path, events: pd.DataFrame, fs: pd.DataFrame, ou
     for t in "AB":
         assert np.abs(now[f"momentum_{t.lower()}"].to_numpy() - data["xt"][t]).max() < .0051, t
     assert not data["momentumIsSample"]
+    check_cards(data, out, half, start)
     print("momentum follows frame_stats and never runs ahead of it")
     cv2.imwrite(str(out / f"check_web_rings_{goal['n']}.png"), rings(data, clip, 12)[::2, ::2])
 

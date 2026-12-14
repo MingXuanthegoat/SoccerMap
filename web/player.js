@@ -14,8 +14,9 @@ const DEFAULT = {
   'p-score': [24, 24, 470, 56], 'p-event': [24, 90, 220, 40],
   'p-possession': [24, 696, 348, 160], 'p-control': [388, 696, 348, 160], 'p-stats': [752, 696, 348, 160],
   'p-momentum': [24, 872, 1076, 152], 'p-pitch': [1116, 526, 780, 498],
+  'p-player': [1556, 24, 340, 486],
 };
-const KEEP_SHAPE = new Set(['p-score', 'p-event', 'p-pitch']);
+const KEEP_SHAPE = new Set(['p-score', 'p-event', 'p-pitch', 'p-player']);
 const STORE = 'soccermap-layout';
 let layout = structuredClone(DEFAULT), topmost = 1;
 try { layout = { ...layout, ...JSON.parse(localStorage.getItem(STORE) || '{}') } } catch { /* private mode */ }
@@ -32,12 +33,16 @@ function makeMovable(id) {
   el.append(Object.assign(document.createElement('div'), { className: 'grip', title: 'Drag to resize' }));
   place(id);
   el.onpointerdown = down => {
+    if (down.target.closest('button')) return;
     const resizing = down.target.className === 'grip', [x, y, w, h] = layout[id];
     const maxW = W - x, maxH = H - CONTROLS_H - y;
     el.setPointerCapture(down.pointerId);
     el.classList.add('active');
     el.style.zIndex = ++topmost;
+    let moved = false;
     el.onpointermove = e => {
+      moved ||= Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 4;
+      if (!moved) return;
       const dx = (e.clientX - down.clientX) / scale, dy = (e.clientY - down.clientY) / scale;
       if (!resizing) {
         layout[id] = [clamp(x + dx, 0, W - w), clamp(y + dy, 0, H - CONTROLS_H - h), w, h];
@@ -50,10 +55,11 @@ function makeMovable(id) {
       place(id);
       drawAll();
     };
-    el.onpointerup = el.onpointercancel = () => {
+    el.onpointerup = el.onpointercancel = e => {
       el.onpointermove = el.onpointerup = el.onpointercancel = null;
       el.classList.remove('active');
       saveLayout();
+      if (id === 'p-pitch' && !moved && !resizing && e.type === 'pointerup') clickPitch(e);
     };
   };
 }
@@ -83,9 +89,9 @@ function drawRings() {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, W, H);
   if (!showRings) return;
-  for (const [isA, , , , u, v, ux, vx, uy, vy] of D.players[frame]) {
+  for (const [isA, , , , u, v, ux, vx, uy, vy, who] of D.players[frame]) {
     if (u < -80 || u > W + 80) continue;
-    const c = isA ? '255,255,255' : '70,140,255';
+    const c = isChosen(who) ? '255,206,40' : isA ? '255,255,255' : '70,140,255';
     g.save(); g.transform(ux, vx, uy, vy, u, v); g.beginPath(); g.arc(0, 0, .8, 0, 7); g.restore();  // 0.8 m circle
     g.fillStyle = `rgba(${c},.16)`; g.fill();
     g.strokeStyle = `rgba(${c},.28)`; g.lineWidth = 7; g.stroke();
@@ -123,11 +129,14 @@ function fillControlMap(players) {
   mapCtx.putImageData(mapPx, 0, 0);
 }
 
+// Where the pitch sits in its canvas of w x h: [left edge, top edge, pixels per metre]
+const pitchBox = (w, h) => { const k = 636 / 748 * w / 105; return [(w - 105 * k) / 2, (h - 68 * k) / 2, k] };
+const onPitch = ([isA, keeper, x, y, , , , , , , who]) => ({ isA, keeper, who, x: clamp(x, -52.5, 52.5), y: clamp(y, -34, 34) });
 function drawPitch() {
   const [g, w, h] = canvas('pitch'), s = w / 748;
-  const length = 636 * s, side = (w - length) / 2, k = length / 105, width = 68 * k, top = (h - width) / 2;
+  const [side, top, k] = pitchBox(w, h), length = 105 * k, width = 68 * k;
   const X = x => side + (x + 52.5) * k, Y = y => top + (y + 34) * k;
-  const players = D.players[frame].map(([isA, keeper, x, y]) => ({ isA, keeper, x: clamp(x, -52.5, 52.5), y: clamp(y, -34, 34) }));
+  const players = D.players[frame].map(onPitch);
   fillControlMap(players);
   g.drawImage(controlMap, X(-52.5), Y(-34), length, width);
 
@@ -177,6 +186,8 @@ function drawPitch() {
   }
   g.strokeStyle = '#08101a'; g.lineWidth = 2 * s;
   for (const p of players) disc(g, X(p.x), Y(p.y), 7.5 * s, p.isA ? A : B);
+  const own = players.find(p => isChosen(p.who));
+  if (own) { g.strokeStyle = '#ffce28'; g.lineWidth = 3 * s; g.beginPath(); g.arc(X(own.x), Y(own.y), 11 * s, 0, 7); g.stroke(); g.strokeStyle = '#08101a'; g.lineWidth = 2 * s }
   const ball = D.ball[frame + D.trail];
   disc(g, X(ball[0]), Y(ball[1]), 5.5 * s, '#ffce28');
 }
@@ -226,6 +237,99 @@ function drawMomentum() {
   g.strokeStyle = '#fff'; g.lineWidth = 1 * s; disc(g, X(now), Y(last), 2.5 * s, last > 0 ? A : B);
 }
 
+// ---------- player card ----------
+let chosen = null, map = 'heat', heat = null;   // chosen: a player_id
+const isChosen = who => D.cards[who].id === chosen;
+// Same order as CARD in src/export_web.py: name, unit, decimals, factor
+const FACTS = [['Distance', 'km', 2, .001], ['Top speed', 'km/h', 1, 3.6], ['Passes', '', 0, 1], ['Pass accuracy', '%', 0, 1], ['Shots', '', 0, 1], ['xT added', '', 2, 1], ['Tackles', '', 0, 1], ['Blocks', '', 0, 1], ['Presses', '', 0, 1]];
+$('card-stats').innerHTML = FACTS.map(([name]) => `<div><b></b><span>${name}</span></div>`).join('');
+
+function choose(id) {
+  chosen = id;
+  $('p-player').hidden = id === null;
+  if (id !== null) $('p-player').style.zIndex = ++topmost;
+  drawRings(); drawPitch(); drawCard();
+}
+// Choose the player nearest to a click, if closer than limit. distance takes a row of D.players.
+function chooseNearest(distance, limit) {
+  const best = D.players[frame].map(p => [distance(p), p[10]]).sort((a, b) => a[0] - b[0])[0];
+  if (best && best[0] < limit) choose(D.cards[best[1]].id);
+}
+function clickPitch(e) {
+  const r = $('pitch').getBoundingClientRect(), [side, top, k] = pitchBox(r.width, r.height);
+  const x = (e.clientX - r.left - side) / k - 52.5, y = (e.clientY - r.top - top) / k - 34;
+  chooseNearest(row => { const p = onPitch(row); return Math.hypot(p.x - x, p.y - y) }, 3);   // metres
+}
+function clickFootage(e) {
+  const r = video.getBoundingClientRect(), x = (e.clientX - r.left) / scale, y = (e.clientY - r.top) / scale;
+  // Distance in body widths to a line from the feet to 1.8 m above them; ux = pixels per metre there
+  chooseNearest(([, , , , u, v, ux]) => Math.hypot(x - u, y - clamp(y, v - 1.8 * ux, v)) / ux, 1);
+}
+
+// Frames spent in each cell up to now. Kept between calls, and recounted after a jump back.
+function heatNow(i) {
+  if (!heat || heat.data !== D || heat.i !== i || heat.next > frame + 1) heat = { data: D, i, next: 0, cells: [...D.cards[i].heat] };
+  const [nx, ny] = D.heatCells;
+  for (; heat.next <= frame; heat.next++) {
+    const p = D.players[heat.next].find(p => p[10] === i);
+    if (!p) continue;
+    const flip = (D.leftTeam === 'A') === !!p[0] ? 1 : -1;   // counted as if attacking to the right
+    const cell = (m, size, n) => clamp(Math.trunc((m * flip / size + .5) * n), 0, n - 1);
+    heat.cells[cell(p[3], 68, ny) * nx + cell(p[2], 105, nx)]++;
+  }
+  return heat.cells;
+}
+const heatMap = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
+function drawHeat(g, i, w, h) {
+  const [nx, ny] = D.heatCells, cells = heatNow(i), at = (x, y) => cells[clamp(y, 0, ny - 1) * nx + clamp(x, 0, nx - 1)];
+  const soft = cells.map((_, c) => {   // each cell blended with its neighbours
+    let sum = 0;
+    for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) sum += at(c % nx + a, (c / nx | 0) + b) * (2 - Math.abs(a)) * (2 - Math.abs(b));
+    return sum;
+  });
+  const most = Math.max(...soft, 1);
+  heatMap.width = nx; heatMap.height = ny;
+  const m = heatMap.getContext('2d'), px = m.createImageData(nx, ny);
+  soft.forEach((v, c) => { const t = v / most; px.data.set([255, 90 + 150 * t, 30 + 60 * t, 235 * Math.sqrt(t)], c * 4) });
+  m.putImageData(px, 0, 0);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(heatMap, 0, 0, w, h);
+}
+function drawPasses(g, i, k, s) {
+  for (const [from, x, y, x2, y2, done] of D.cards[i].passes) {
+    if (from > frame) continue;
+    const [a, b, c, d] = [(x + 52.5) * k, (y + 34) * k, (x2 + 52.5) * k, (y2 + 34) * k], angle = Math.atan2(d - b, c - a);
+    g.strokeStyle = done ? '#ffce28' : 'rgba(255,255,255,.38)'; g.lineWidth = (done ? 1.6 : 1.2) * s;
+    line(g, a, b, c, d);
+    for (const turn of [2.6, -2.6]) line(g, c, d, c + 5 * s * Math.cos(angle + turn), d + 5 * s * Math.sin(angle + turn));
+  }
+}
+function drawCard() {
+  const i = D.cards.findIndex(c => c.id === chosen);
+  if (i < 0) return;
+  const card = D.cards[i], now = card.stats[Math.floor(frame / D.fps)];
+  const isA = D.players.find(row => row.some(p => p[10] === i)).find(p => p[10] === i)[0];
+  $('card-mark').style.background = isA ? A : B;
+  $('card-name').textContent = `TEAM ${isA ? 'A' : 'B'} · PLAYER ${chosen}`;
+  FACTS.forEach(([, unit, digits, factor], f) => {
+    const v = now && now[f];
+    $('card-stats').children[f].firstChild.innerHTML = v == null ? '–' : (v * factor).toFixed(digits) + `<small>${unit}</small>`;
+  });
+  for (const t of ['heat', 'passes']) $('tab-' + t).setAttribute('aria-pressed', map === t);
+  const right = (D.leftTeam === 'A') === !!isA;   // which way the team attacks in this half
+  $('card-way').textContent = right ? 'attacking →' : '← attacking';
+  const [g, w, h, s] = canvas('card-map'), k = Math.min(w / 105, h / 68), W2 = 105 * k, H2 = 68 * k;
+  g.translate((w - W2) / 2, (h - H2) / 2);
+  if (!right) { g.translate(W2, H2); g.rotate(Math.PI) }   // the data attacks right: turn it to match the main pitch
+  g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(0, 0, W2, H2);
+  if (map === 'heat') drawHeat(g, i, W2, H2);
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1;
+  for (const [x, y, a, b] of [[0, 0, 105, 68], [0, 13.84, 16.5, 40.32], [88.5, 13.84, 16.5, 40.32]]) g.strokeRect(x * k, y * k, a * k, b * k);
+  line(g, W2 / 2, 0, W2 / 2, H2);
+  g.beginPath(); g.arc(W2 / 2, H2 / 2, 9.15 * k, 0, 7); g.stroke();
+  if (map === 'passes') drawPasses(g, i, k, s);
+}
+
 // ---------- numbers and words ----------
 const EVENT_NAMES = { DRIVE: 'Carry', 'BALL PLAYER BLOCK': 'Block', 'PLAYER SUCCESSFUL TACKLE': 'Tackle' };
 const STATS = [['Shots', 'shots', ''], ['Shots on target', 'on_target', ''], ['Passes', 'passes', ''], ['Pass accuracy', 'pass_accuracy', '%']];
@@ -264,7 +368,7 @@ function drawText() {
 // ---------- playback ----------
 const TEXT_EVERY = 5;   // frames between text updates while playing, so digits stay readable
 let textAt = -TEXT_EVERY;
-function drawAll() { drawRings(); drawPitch(); drawControl(); drawMomentum(); drawText(); drawTime() }
+function drawAll() { drawRings(); drawPitch(); drawControl(); drawMomentum(); drawText(); drawTime(); drawCard() }
 function drawTime() {
   $('time').textContent = `${(frame / D.fps).toFixed(1)} / ${(D.n / D.fps).toFixed(1)} s`;
   $('seek').value = frame;
@@ -274,7 +378,7 @@ function show(seconds) {
   if (f === frame) return;
   frame = f;
   drawRings(); drawPitch(); drawControl();
-  if (Math.abs(f - textAt) >= TEXT_EVERY || video.paused) { textAt = f; drawText(); drawTime(); drawMomentum() }
+  if (Math.abs(f - textAt) >= TEXT_EVERY || video.paused) { textAt = f; drawText(); drawTime(); drawMomentum(); drawCard() }
 }
 function togglePlay() { video.paused ? video.play() : video.pause() }
 
@@ -296,6 +400,7 @@ function setData(n, data) {
   $('sample').hidden = !D.momentumIsSample;
   $('seek').max = D.n - 1;
   video.src = `data/goal_${n}.mp4`;   // autoplay starts it
+  if (!D.cards.some(c => c.id === chosen)) { chosen = null; $('p-player').hidden = true }
   drawAll();
 }
 
@@ -308,9 +413,15 @@ function start() {
   $('goal').onchange = e => { chooseGoal(+e.target.value); e.target.blur() };   // blur: Space plays/pauses again
   $('seek').oninput = e => { video.currentTime = (+e.target.value + .5) / D.fps };
   $('play').onclick = togglePlay;
+  video.onclick = e => { if (D) clickFootage(e) };
+  $('card-close').onclick = () => choose(null);
+  for (const t of ['heat', 'passes']) $('tab-' + t).onclick = () => { map = t; drawCard() };
   video.onplay = video.onpause = () => { $('play').textContent = video.paused ? 'Play' : 'Pause' };
   $('play').textContent = video.paused ? 'Play' : 'Pause';
-  onkeydown = e => { if (e.code === 'Space' && !['BUTTON', 'SELECT'].includes(e.target.tagName)) { e.preventDefault(); togglePlay() } };
+  onkeydown = e => {
+    if (e.code === 'Escape' && chosen !== null) choose(null);
+    if (e.code === 'Space' && !['BUTTON', 'SELECT'].includes(e.target.tagName)) { e.preventDefault(); togglePlay() }
+  };
   $('toggle-rings').onclick = () => { showRings = !showRings; $('toggle-rings').textContent = showRings ? 'Hide rings' : 'Show rings'; if (D) drawRings() };
   $('reset').onclick = () => { layout = structuredClone(DEFAULT); Object.keys(DEFAULT).forEach(place); saveLayout(); if (D) drawAll() };
   // mediaTime is the timestamp of the frame actually on screen, so overlays cannot drift

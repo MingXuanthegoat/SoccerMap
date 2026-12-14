@@ -85,8 +85,10 @@ pitch_control:
 thresholds:
   high_speed_mps: 5.5
   sprint_speed_mps: 7.0
-  sprint_min_duration_s: 1.0
-  press_radius_m: 3.0
+  press_radius_m: 3.0        # presser to ball carrier
+  press_ball_m: 2.0          # ball to carrier: further away, the ball has left them
+  press_closing_mps: 1.0
+  press_join_s: 1.0          # presses closer together than this are one
 
 momentum:
   window_s: 180
