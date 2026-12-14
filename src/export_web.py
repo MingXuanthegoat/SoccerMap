@@ -32,12 +32,16 @@ def r(a, digits: int = 1) -> list:
     return np.round(np.asarray(a, float), digits).tolist()
 
 
-def sample_momentum(minutes: float, per_minute: int = 4) -> list[float]:
-    """Invented curve (-1..1) shown, and labelled as sample data, until stage 7 exists."""
-    rng = np.random.default_rng(12)
-    n = int(np.ceil(minutes * per_minute)) + 1
-    m = np.convolve(rng.normal(size=n + 20), np.hanning(21), "valid")[:n] + .18 * rng.normal(size=n)
-    return r(m / np.abs(m).max(), 3)
+def momentum_curve(stats: pd.DataFrame, half: int, frame: int, scale: float, fps: int) -> list[float]:
+    """Team A minus team B (-1..1), one value per second from kickoff to this frame.
+
+    Each value is one second old: the player draws towards the next value, which must not
+    show what has not happened yet. stats has one row per frame, by half and frame.
+    """
+    lead = (stats["momentum_a"] - stats["momentum_b"]).to_numpy()
+    now = int((stats["half"] < half).sum()) + frame   # frames since kickoff
+    seconds = np.arange(now // fps + 2)
+    return r((lead[((seconds - 1) * fps - 1).clip(0)] / scale).clip(-1, 1), 3)
 
 
 def write_clip(video: cv2.VideoCapture, frames: np.ndarray, crops: np.ndarray,
@@ -129,6 +133,7 @@ def export(match: int, goal: dict, clip: bool = True) -> None:
 
     # Panels
     s = stats.sort_values(["half", "frame"])
+    momentum = momentum_curve(s, half, int(frames[-1]), web["momentum_scale"], fps)
     held = s["possession"].astype(object)
     share = 100 * (held == "A").cumsum() / held.notna().cumsum().clip(lower=1)
     s = s.assign(share=share, held=held.where(held.notna(), "")).query("half == @half").set_index("frame")
@@ -142,8 +147,6 @@ def export(match: int, goal: dict, clip: bool = True) -> None:
     now = pos_h[pos_h["frame"].between(frames[0], frames[-1])]
     minutes = ball.groupby("half")["frame"].max() / fps / 60
     before_min = float(minutes[minutes.index < half].sum())
-    # One curve for the whole match, cut at the segment's end, so every goal shows the same past
-    momentum = sample_momentum(minutes.sum())[:int((before_min + frames[-1] / fps / 60) * 4) + 2]
     trail = web["ball_trail_frames"]
 
     data = {
@@ -159,7 +162,7 @@ def export(match: int, goal: dict, clip: bool = True) -> None:
         "stats": {t: {k: r(v) for k, v in totals[t].items()} for t in "AB"},
         "events": [[ev["label"].iloc[i], ev["team"].iloc[i]] for i in last],
         "halfTimeMin": round(before_min, 3),
-        "momentumIsSample": True, "momentumPerMin": 4,
+        "momentumIsSample": False, "momentumPerMin": 60,
         "momentum": momentum,
     }
     for k, n in (("players", 0), ("ball", trail), ("possession", 0), ("held", 0),

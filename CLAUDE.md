@@ -70,7 +70,7 @@ Facts that matter:
 4. `src/frame_stats.py` runs `src/possession.py`, `src/shape.py`, `src/pitch_control.py` → `frame_stats.parquet` (25 fps). ~2.5 min per match. Check with `scripts/check_frame_stats.py`.
 5. `src/features.py` → one row per ball event, all matches → `outputs/features.parquet` (20,346 rows, ~20 s). Check with `scripts/check_features.py`.
 6. `src/train_shot_model.py` → `outputs/model/`: `shot_full.txt` (used for xT), `shot_ball.txt` (baseline), `metrics.json`, calibration plots. ~7 s. Plain run tunes on validation; `--test` scores the saved models on M7 + M9. Check with `scripts/check_shot_model.py`.
-7. `src/threat.py` → xT per event and momentum per frame for the demo match.
+7. `src/threat.py` → `threat.parquet` (xT per action) and `momentum_a`, `momentum_b` added to `frame_stats.parquet`. Rerun it after stage 4, which rewrites that file without them. Check with `scripts/check_threat.py`.
 8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet`.
 9. `src/events.py`, `src/charts.py` → highlight clips and post-match PNGs.
 10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/goal_N.mp4` + `goal_N.js` per goal (60 s before to 15 s after, config `web`) and `goals.js`, the menu (all gitignored). ~3.5 min per goal; `--goal N` builds one, `--data-only` skips the video: it reuses the crops saved with the clip (`goal_N_crops.npy`) so the rings still fit, and stops if the clip covers other frames. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
@@ -78,7 +78,7 @@ Facts that matter:
 ### Web player
 - Goal menu in the controls bar: M7's 5 goals, all in the 2nd half, numbered in match order. It lists only goals with both a clip and data. Goal 3 opens first.
 - One data entry per video frame (25 fps). The player looks everything up by `requestVideoFrameCallback` mediaTime, so overlays cannot drift. The data files are scripts, not JSON, so the page works from `file://`.
-- Momentum is invented and tagged SAMPLE DATA until stage 7 exists; then replace `sample_momentum` and set `momentumIsSample` to false.
+- Momentum graph: A minus B, one value per second, drawn 1–2 s late so it never shows the future. Fixed scale `web.momentum_scale` (M7 runs from -3.04 to 2.67).
 - Pitch control graph: last 15 s, and its scale fits that window (ends printed at the right), so its areas are not the true shares; the numbers above it are.
 - Camera: a smoothed crop that follows the ball. The black corners belong to the stitched panorama; what the crop cannot avoid fades to navy.
 - Rings: own calibration in `calibration/<match>_<half>.yaml` (line crossings and feet marked by eye), because GSR `bbox_image` is up to ~45 px off. Feet error median ~8 px, max ~41 px in the panorama. Only M7's 2nd half is calibrated, with feet marked around goal 3: by eye, rings on the other goals are usable but looser on the left side of the pitch.
@@ -90,6 +90,7 @@ Facts that matter:
 
 `team` is "A"/"B" and stays the same across halves; `team_side` is "left"/"right" for that half.
 - frame_stats: match_id, half, frame, possession ("A"/"B", missing = dead ball), then per team (`_a`/`_b`): width, length, line_height (m), compactness (m²), control (fraction, sums to 1). Stage 7 adds momentum_a, momentum_b.
+- threat: match_id, event (row number in events), half, frame, label, team, player_id, before, after, xt, counted_frame
 - player_stats: match_id, half, frame, player_id, distance, hs_distance, sprints, top_speed, passes, passes_completed_est, crosses, high_passes, carries, headers, shots, tackles, blocks, presses, xt_added, time_def/mid/att_third
 
 The positions table is the contract between data and analytics. A future vision pipeline must produce the same table.
@@ -98,7 +99,7 @@ The positions table is the contract between data and analytics. A future vision 
 - Possession: team of the last labelled ball action; switches on the other team's action; nearest player to the ball breaks ties (never needed in M7). The clock pauses on OUT/GOAL and on ball `status` 0, because some stoppages (often after a shot) have no OUT event. M7: 90.4 % agreement with `status` 1/2 (87.0 % / 93.7 % per half), A share 41.5 % vs provider 43.6 %. Not fully independent: ingest used the same status to name teams A/B. Report how often this agrees with the provider's ball `status` (1/2) as a validation figure in the README.
 - Pitch control: Voronoi of the 22 players per frame, measured on a 1 m grid (nearest player owns the cell, exact ties split). Ignores player speed (stretch: speed-aware model).
 - Team shape (exclude goalkeepers, clip to pitch): width, length, compactness = convex hull area, line height = mean distance of the 4 deepest outfielders from their own goal line (heuristic: assumes a back four).
-- Momentum: rolling 3-minute sum of xT added per team.
+- Momentum: rolling 3-minute sum of each team's xT **gains**; starts at 0 in each half; a gain counts once the next event has happened. Losses are left out because every attack without a shot ends at 0, so its xT sums to minus its starting chance: all 46 M7 attacks that passed 20 % without a shot came out negative. It mostly follows shots (correlation with the shot count difference 0.93; say so in the README).
 - High speed > 5.5 m/s; sprint > 7 m/s for ≥ 1 s; press = within 3 m of the ball carrier while closing in.
 - Passes = PASS + HIGH PASS + CROSS. Pass completed (estimate): next ball action is by a teammate and is not OUT.
 - Shots = SHOT + GOAL (a goal has no separate SHOT event). On target (estimate, no label in the data): a goal, or a shot whose next touch is the opposing goalkeeper, with the ball tipped out or still live for 1 s. M7: A 6 of 11, B 8 of 16. Known miss: a likely team A save at 2nd half frame 32022, where play stopped straight after, so A is probably one too low.
@@ -113,7 +114,7 @@ The positions table is the contract between data and analytics. A future vision 
 - Baseline: same model with ball features only. Report AUC, log loss, Brier and a calibration plot.
 - Results on test (M7 + M9), full / ball only / always the average: AUC 0.885 / 0.881 / 0.5, log loss 0.149 / 0.150 / 0.200, Brier 0.0417 / 0.0415 / 0.0479. **Player positions add no measurable gain**: the log loss difference is -0.0010, 95 % range -0.0050 to +0.0028 (5-minute blocks resampled). Distance to goal gives 64 % of the training gain. The full model stays in use because it was slightly better on validation.
 - The guesses run low on M9 (average 3.5 % against 5.6 % real) and fit M7 (4.4 % for both). Do not retune on this: both are test matches.
-- xT of an action = shot likelihood after − before.
+- xT of an action = shot likelihood after − before (shot-based, not goal-based). After = the model's value at the next event if the same team acts; 1 if that is a SHOT or GOAL; 0 if the other team acts, the ball goes out, 15 s pass or the half ends. Shots and goals have no xT: the action just before them gets the credit.
 
 ## Conventions
 - Python 3.14 in `.venv` (versions pinned in requirements.txt), pandas + pyarrow, numpy, scipy, ijson, lightgbm, scikit-learn, matplotlib, opencv-python, huggingface_hub. Pin versions in requirements.txt.
@@ -128,5 +129,5 @@ The positions table is the contract between data and analytics. A future vision 
 - Explain non-obvious fixes in the commit message; the author will be asked about them in interviews.
 
 ## Weekend checkpoints
-- Saturday night: a player with the four live panels exists (done, momentum still sample data). Cut line if not: ball-only model, finish render Sunday morning.
+- Saturday night: a player with the four live panels exists (done). Cut line if not: ball-only model, finish render Sunday morning.
 - Sunday midday: the player card works. Cut line if not: featured player only, ship 2 highlight types.

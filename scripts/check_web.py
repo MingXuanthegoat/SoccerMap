@@ -93,6 +93,16 @@ def check_goal(goal: dict, web: Path, events: pd.DataFrame, fs: pd.DataFrame, ou
     now = fs[(fs["half"] == half) & fs["frame"].between(start, start + data["n"] - 1)]
     off = np.abs(now["control_a"].to_numpy() * 100 - data["control"][data["controlWindow"]:]).max()
     print(f"pitch control: smoothed values within {off:.1f} points of frame_stats")
+
+    lead = (fs["momentum_a"] - fs["momentum_b"]).to_numpy() / load_config()["web"]["momentum_scale"]
+    before = int((fs["half"] < half).sum())
+    for i in range(0, data["n"], 25):   # drawn value: between the true ones 1 and 2 seconds ago
+        at = (before + start + i) / data["fps"]
+        a, b = data["momentum"][int(at):int(at) + 2]
+        past = lead[before + start + i - 1 - 2 * data["fps"]:before + start + i]
+        assert past.min() - 1e-3 <= a + (b - a) * (at % 1) <= past.max() + 1e-3, (i, a, b)
+    assert not data["momentumIsSample"]
+    print("momentum follows frame_stats and never runs ahead of it")
     cv2.imwrite(str(out / f"check_web_rings_{goal['n']}.png"), rings(data, clip, 12)[::2, ::2])
 
 

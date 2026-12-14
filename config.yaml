@@ -114,3 +114,4 @@ web:
   control_window_s: 15
   control_smooth_frames: 5
   ball_trail_frames: 25
+  momentum_scale: 3.5        # A minus B that fills the momentum panel
