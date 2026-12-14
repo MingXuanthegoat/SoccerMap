@@ -9,7 +9,7 @@ Analytics only. No computer vision this weekend: player positions come from Socc
 - Four live panels synced to the footage: possession, pitch control, team shape, momentum.
 - A clickable player stats card, counted from kickoff up to the current frame.
 - One trained model: shot-likelihood classifier, driving expected threat (xT) and momentum.
-- Post-match charts (heatmaps, average formation, pass network, distance) and highlight clips.
+- A post-match chart (average formation and pass network). Heatmaps are in the player card; the goal menu serves as the highlight clips.
 - A web player (the main product) and a demo MP4 (60–90 s) recorded from it. README with model results and limitations.
 
 ## Non-goals (do not build unless asked)
@@ -72,7 +72,7 @@ Facts that matter:
 6. `src/train_shot_model.py` → `outputs/model/`: `shot_full.txt` (used for xT), `shot_ball.txt` (baseline), `metrics.json`, calibration plots. ~7 s. Plain run tunes on validation; `--test` scores the saved models on M7 + M9. Check with `scripts/check_shot_model.py`.
 7. `src/threat.py` → `threat.parquet` (xT per action) and `momentum_a`, `momentum_b` added to `frame_stats.parquet`. Rerun it after stage 4, which rewrites that file without them. Check with `scripts/check_threat.py`.
 8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet` (~3 s; needs stages 4 and 7). Check with `scripts/check_player_stats.py`.
-9. `src/events.py`, `src/charts.py` → highlight clips and post-match PNGs.
+9. `src/charts.py` → `pass_network.png`: one pitch per team and half (team B changes 10 players at half-time). Dots: average position while the team has the ball; lines: pairs with at least `charts.min_pair_passes` completed passes; labels: last 3 digits of player_id. The receiver is the teammate who acts next (estimate). Check with `scripts/check_charts.py`.
 10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/goal_N.mp4` + `goal_N.js` per goal (60 s before to 15 s after, config `web`) and `goals.js`, the menu (all gitignored). ~3.5 min per goal; `--goal N` builds one, `--data-only` skips the video: it reuses the crops saved with the clip (`goal_N_crops.npy`) so the rings still fit, and stops if the clip covers other frames. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
 
 ### Web player

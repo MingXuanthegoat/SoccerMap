@@ -117,3 +117,6 @@ web:
   control_smooth_frames: 5
   ball_trail_frames: 25
   momentum_scale: 3.5        # A minus B that fills the momentum panel
+
+charts:
+  min_pair_passes: 4         # fewer passes between two players: no line
