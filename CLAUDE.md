@@ -45,7 +45,7 @@ Facts that matter:
 - `player_id` is one person for the whole match (team A in M7 keeps the same ids and jerseys in both halves). Squads can change heavily at half-time: in M7, team B makes 10 substitutions at the break (including the goalkeeper), plus one in each half (#30→#52 at 35:23 of the 1st half, #52→#88 at 21:34 of the 2nd). The provider's `raw/<match>/<match>_player_nodes.csv` records these as `changeOut`/`changeIn` events with times, which is the source to use for minutes played. Do not map players across halves by jersey or position. Assign `team` per half from side.
 - Event `team` matches the actor's GSR side for every label except OUT (14 of 70 disagree in M7; probably the team awarded the restart). Use GSR side + player_id for OUT, not the event `team`.
 
-### Real field names (confirmed with `scripts/peek_gsr.py`, 11 Dec 2026)
+### Real field names (confirmed on the raw files, 11 Dec 2026)
 **GSR JSON** (SoccerNet-GSR / COCO layout, not grouped by frame): top level `info`, `images[]` (one per frame), then `annotations[]` (starts ~25 MB in). Stream `ijson.items(f, "annotations.item")` and group by `image_id`.
 - `info`: `id` (per-half id, e.g. "913"), `name` ("CLPD-128057-1st"), `frame_rate` (25), `seq_length` (number of frames).
 - `image_id` = "3" + `info.id` + 6-digit frame, so `frame = int(image_id[-6:])`.
@@ -73,7 +73,7 @@ Facts that matter:
 7. `src/threat.py` → xT per event and momentum per frame for the demo match.
 8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet`.
 9. `src/events.py`, `src/charts.py` → highlight clips and post-match PNGs.
-10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/goal_N.mp4` + `goal_N.js` per goal (60 s before to 15 s after, config `web`) and `goals.js`, the menu (all gitignored). ~3.5 min per goal; `--goal N` builds one, `--data-only` skips the video. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
+10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/goal_N.mp4` + `goal_N.js` per goal (60 s before to 15 s after, config `web`) and `goals.js`, the menu (all gitignored). ~3.5 min per goal; `--goal N` builds one, `--data-only` skips the video: it reuses the crops saved with the clip (`goal_N_crops.npy`) so the rings still fit, and stops if the clip covers other frames. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
 
 ### Web player
 - Goal menu in the controls bar: M7's 5 goals, all in the 2nd half, numbered in match order. It lists only goals with both a clip and data. Goal 3 opens first.
