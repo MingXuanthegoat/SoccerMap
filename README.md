@@ -2,9 +2,9 @@
 
 Live football analytics laid over match footage, built on the open [SoccerTrack v2](https://huggingface.co/datasets/atomscott/soccertrack-v2) dataset. The panels, the pitch map and the rings under the players follow the video frame by frame.
 
-[![The web player with a player card open](docs/player.jpg)](docs/demo.mp4)
+https://github.com/user-attachments/assets/da5da104-ca50-467b-b944-720fee6232cc
 
-**[Watch the 75-second demo](docs/demo.mp4)**: the build-up to a goal, with one player's card opened on the way.
+A 75-second demo: the build-up to a goal, with one player's card opened on the way. If the video does not load, [open the file](docs/demo.mp4).
 
 ## What it shows
 
