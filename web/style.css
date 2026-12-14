@@ -46,6 +46,9 @@ video, #rings { position: absolute; inset: 0; width: 1920px; height: 1080px }
 
 h2 { margin: 0; font-size: 19em; line-height: 1; letter-spacing: .04em; white-space: nowrap }
 h2 em { font: 700 .7em/1.1 var(--font); color: #1b1300; background: #ffbe3c; border-radius: 4px; padding: .25em .6em; margin-left: .6em }
+.xt { float: right; letter-spacing: 0 }
+.xt small { font-size: .8em; font-weight: 500; color: var(--muted) }
+.xt b { margin-left: .7em }
 .numbers { display: flex; justify-content: space-between; margin-top: auto; font-weight: 700; line-height: 1 }
 .numbers span { font-size: 46em }
 .numbers small { font-size: .5em; font-weight: 500; margin-left: .1em }

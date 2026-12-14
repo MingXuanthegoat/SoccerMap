@@ -78,7 +78,7 @@ Facts that matter:
 ### Web player
 - Goal menu in the controls bar: M7's 5 goals, all in the 2nd half, numbered in match order. It lists only goals with both a clip and data. Goal 3 opens first.
 - One data entry per video frame (25 fps). The player looks everything up by `requestVideoFrameCallback` mediaTime, so overlays cannot drift. The data files are scripts, not JSON, so the page works from `file://`.
-- Momentum graph: A minus B, one value per second, drawn 1–2 s late so it never shows the future. Fixed scale `web.momentum_scale` (M7 runs from -3.04 to 2.67).
+- Momentum graph: A minus B, one value per second, drawn 1–2 s late so it never shows the future. Fixed scale `web.momentum_scale` (M7 runs from -3.04 to 2.67). The panel's two numbers are each team's xT gains over the last 3 minutes, so the line is their difference.
 - Pitch control graph: last 15 s, and its scale fits that window (ends printed at the right), so its areas are not the true shares; the numbers above it are.
 - Camera: a smoothed crop that follows the ball. The black corners belong to the stitched panorama; what the crop cannot avoid fades to navy.
 - Rings: own calibration in `calibration/<match>_<half>.yaml` (line crossings and feet marked by eye), because GSR `bbox_image` is up to ~45 px off. Feet error median ~8 px, max ~41 px in the panorama. Only M7's 2nd half is calibrated, with feet marked around goal 3: by eye, rings on the other goals are usable but looser on the left side of the pitch.

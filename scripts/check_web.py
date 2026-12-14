@@ -101,6 +101,8 @@ def check_goal(goal: dict, web: Path, events: pd.DataFrame, fs: pd.DataFrame, ou
         a, b = data["momentum"][int(at):int(at) + 2]
         past = lead[before + start + i - 1 - 2 * data["fps"]:before + start + i]
         assert past.min() - 1e-3 <= a + (b - a) * (at % 1) <= past.max() + 1e-3, (i, a, b)
+    for t in "AB":
+        assert np.abs(now[f"momentum_{t.lower()}"].to_numpy() - data["xt"][t]).max() < .0051, t
     assert not data["momentumIsSample"]
     print("momentum follows frame_stats and never runs ahead of it")
     cv2.imwrite(str(out / f"check_web_rings_{goal['n']}.png"), rings(data, clip, 12)[::2, ::2])

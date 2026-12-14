@@ -223,7 +223,7 @@ function drawMomentum() {
     g.restore();
   }
   g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1; g.setLineDash([4, 4]); line(g, L, mid, R, mid); g.setLineDash([]);
-  g.strokeStyle = '#fff'; g.lineWidth = 1.5 * s; disc(g, X(now), Y(last), 5 * s, last > 0 ? A : B);
+  g.strokeStyle = '#fff'; g.lineWidth = 1 * s; disc(g, X(now), Y(last), 2.5 * s, last > 0 ? A : B);
 }
 
 // ---------- numbers and words ----------
@@ -241,6 +241,7 @@ function drawText() {
   percentages('poss', D.possession[frame]);
   $('poss-bar').style.width = D.possession[frame] + '%';
   percentages('ctrl', D.control[frame + D.controlWindow]);
+  for (const t of 'AB') $('xt-' + t.toLowerCase()).textContent = D.xt[t][frame].toFixed(2);
   const held = D.held[frame];
   $('holder').textContent = held ? `Team ${held} has the ball` : 'Ball out of play';
   $('holder-dot').style.background = held === 'A' ? A : held ? B : '#7c8798';

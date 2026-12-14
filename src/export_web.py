@@ -164,6 +164,7 @@ def export(match: int, goal: dict, clip: bool = True) -> None:
         "halfTimeMin": round(before_min, 3),
         "momentumIsSample": False, "momentumPerMin": 60,
         "momentum": momentum,
+        "xt": {t: r(s[f"momentum_{t.lower()}"].loc[frames], 2) for t in "AB"},
     }
     for k, n in (("players", 0), ("ball", trail), ("possession", 0), ("held", 0),
                  ("control", history), ("events", 0)):
