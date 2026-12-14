@@ -95,6 +95,13 @@ shot_model:
   label_horizon_s: 10
   shot_labels: [SHOT, GOAL]
   possession_gap_s: 15       # a gap this long between actions restarts time_since_win
+  num_leaves: [4, 7, 15]     # settings tried; fewer leaves, more rows = simpler
+  min_rows_per_leaf: [20, 50, 100, 200]
+  learning_rate: 0.03
+  max_trees: 2000
+  early_stopping_trees: 100
+  tie_log_loss: 0.0005       # this close to the best counts as a tie: take the simplest
+  one_sided_match: 118576    # 5-0, 31 % of training shots; also trained without it
 
 web:
   out: web/data

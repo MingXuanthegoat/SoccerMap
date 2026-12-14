@@ -69,7 +69,7 @@ Facts that matter:
 3. `src/smooth.py` – `positions_raw.parquet` → `positions.parquet` (the contract table). Savitzky–Golay (window 25 frames = 1 s, order 2) on x, y per continuous run of each player's track; vx, vy from the filter's derivative; speed > 12 m/s keeps the row but sets vx, vy, speed to NaN (12, not 10: a real sustained sprint in M7 peaks at ~10 m/s; glitches are far higher).
 4. `src/frame_stats.py` runs `src/possession.py`, `src/shape.py`, `src/pitch_control.py` → `frame_stats.parquet` (25 fps). ~2.5 min per match. Check with `scripts/check_frame_stats.py`.
 5. `src/features.py` → one row per ball event, all matches → `outputs/features.parquet` (20,346 rows, ~20 s). Check with `scripts/check_features.py`.
-6. `src/train_shot_model.py` → `outputs/model/` with metrics and calibration plot.
+6. `src/train_shot_model.py` → `outputs/model/`: `shot_full.txt` (used for xT), `shot_ball.txt` (baseline), `metrics.json`, calibration plots. ~7 s. Plain run tunes on validation; `--test` scores the saved models on M7 + M9. Check with `scripts/check_shot_model.py`.
 7. `src/threat.py` → xT per event and momentum per frame for the demo match.
 8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet`.
 9. `src/events.py`, `src/charts.py` → highlight clips and post-match PNGs.
@@ -109,8 +109,10 @@ The positions table is the contract between data and analytics. A future vision 
 - 7 shots are logged in the shooter's own half, next to their own goal (provider errors, mostly clearances). They do not count as shots in the label; the match stats panel is not affected in M7, which has none.
 - No feature may see the future: features use `positions_raw` (smoothing looks 0.5 s ahead), and no ball status or speeds (missing or faulty in M9/M10).
 - Features (11): ball x, ball y, distance and angle to goal, action type, time since winning the ball (restarts at OUT, throw-ins, free kicks, and after a gap of 15 s or more between actions: a heuristic for unlogged stoppages, right in 22 of 25 cases in the 7 train/validation matches with dead-ball codes; long possessions are not capped); tracking, outfielders only: defenders in the ball–posts triangle, nearest defender distance, defensive compactness and line height, attackers ahead of the ball.
-- LightGBM with class weights. Split by match only (never by row). Tune on M2 + M10, report on M7 + M9.
+- LightGBM without class weights: they would inflate the probabilities, and xT subtracts them. Settings chosen by validation log loss; near-ties (0.0005) go to the simpler model. Split by match only (never by row). Tune on M2 + M10, report on M7 + M9.
 - Baseline: same model with ball features only. Report AUC, log loss, Brier and a calibration plot.
+- Results on test (M7 + M9), full / ball only / always the average: AUC 0.885 / 0.881 / 0.5, log loss 0.149 / 0.150 / 0.200, Brier 0.0417 / 0.0415 / 0.0479. **Player positions add no measurable gain**: the log loss difference is -0.0010, 95 % range -0.0050 to +0.0028 (5-minute blocks resampled). Distance to goal gives 64 % of the training gain. The full model stays in use because it was slightly better on validation.
+- The guesses run low on M9 (average 3.5 % against 5.6 % real) and fit M7 (4.4 % for both). Do not retune on this: both are test matches.
 - xT of an action = shot likelihood after − before.
 
 ## Conventions
