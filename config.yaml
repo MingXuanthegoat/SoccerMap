@@ -94,6 +94,7 @@ momentum:
 shot_model:
   label_horizon_s: 10
   shot_labels: [SHOT, GOAL]
+  possession_gap_s: 15       # a gap this long between actions restarts time_since_win
 
 web:
   out: web/data

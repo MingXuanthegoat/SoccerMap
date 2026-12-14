@@ -36,6 +36,18 @@ def recount_labels(ev: list, ball: dict, horizon: int) -> dict[int, bool]:
     return out
 
 
+def recount_win(ev: list, fps: int, gap_s: float) -> list[float]:
+    """Seconds since the spell on the ball began, event by event, sharing no code with src.features."""
+    out, start, last = [], 0, None
+    for e in ev:
+        if (last is None or last.half != e.half or last.team != e.team or last.label == "OUT"
+                or e.label in ("THROW IN", "FREE KICK") or (e.frame - last.frame) / fps >= gap_s):
+            start = e.frame
+        out.append((e.frame - start) / fps)
+        last = e
+    return out
+
+
 def inside(p: tuple, a: tuple, b: tuple, c: tuple) -> bool:
     """Is p in triangle abc (edges included)?"""
     s = [(q[0] - r[0]) * (p[1] - r[1]) - (q[1] - r[1]) * (p[0] - r[0]) for r, q in ((a, b), (b, c), (c, a))]
@@ -66,6 +78,8 @@ def check_match(f: pd.DataFrame, match: int, cfg: dict) -> None:
     ev = list(events.itertuples())
     labels = recount_labels(ev, xy, cfg["shot_model"]["label_horizon_s"] * cfg["video"]["fps"])
     assert all(labels[r.event] == r.shot_10s for r in f.itertuples()), f"{match}: labels differ"
+    win = recount_win(ev, cfg["video"]["fps"], cfg["shot_model"]["possession_gap_s"])
+    assert all(abs(win[r.event] - r.time_since_win) < 1e-3 for r in f.itertuples()), f"{match}: time_since_win differs"
 
     sample = f.sample(SAMPLE, random_state=0)
     frames = {k: g for k, g in pos.merge(sample[["half", "frame"]].drop_duplicates()).groupby(["half", "frame"])}
@@ -127,7 +141,7 @@ def main() -> None:
     print("\n== missing ==\n", f[FEATURES].isna().sum()[lambda s: s > 0].to_dict())
     for match, rows in f.groupby("match_id"):
         check_match(rows, match, cfg)
-    print(f"all {len(f):,} labels match a plain recount; {SAMPLE} rows per match match a slow recount of "
+    print(f"all {len(f):,} labels and times since winning the ball match a plain recount; {SAMPLE} rows per match match a slow recount of "
           "the tracking counts; 15 per match are unchanged when the future is deleted")
     plot(f, cfg)
 

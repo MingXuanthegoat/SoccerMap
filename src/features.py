@@ -35,15 +35,16 @@ TRACKING_FEATURES = ["defenders_in_way", "nearest_defender", "def_compactness", 
                      "attackers_ahead"]
 
 
-def time_since_win(events: pd.DataFrame, fps: int) -> pd.Series:
+def time_since_win(events: pd.DataFrame, fps: int, gap_s: float) -> pd.Series:
     """Seconds since the acting team's current spell on the ball began (0 for its first action).
 
-    A spell begins when the other team acted last, at a new half, after OUT, and at a throw-in
-    or free kick. Expects events in match order.
+    A spell begins when the other team acted last, at a new half, after OUT, at a throw-in or
+    free kick, and when gap_s seconds or more pass without an action: most gaps that long are
+    stoppages nobody logged (heuristic). Expects events in match order.
     """
-    previous = events.groupby("half")[["team", "label"]].shift()
+    previous = events.groupby("half")[["team", "label", "frame"]].shift()
     begins = ((previous["team"] != events["team"]) | (previous["label"] == "OUT")
-              | events["label"].isin(RESTARTS))
+              | events["label"].isin(RESTARTS) | (events["frame"] - previous["frame"] >= gap_s * fps))
     first = events["frame"].groupby(begins.cumsum()).transform("first")
     return (events["frame"] - first) / fps
 
@@ -100,7 +101,7 @@ def build(events: pd.DataFrame, ball: pd.DataFrame, positions: pd.DataFrame, cfg
     ev["ball_y"] = (ev["y_m"] * ev["flip"]).clip(-width_m / 2, width_m / 2)
     ev["goal_distance"] = np.hypot(goal_x - ev["ball_x"], ev["ball_y"])
     ev["goal_angle"] = goal_angle(ev["ball_x"].to_numpy(), ev["ball_y"].to_numpy(), goal_x)
-    ev["time_since_win"] = time_since_win(ev, fps)
+    ev["time_since_win"] = time_since_win(ev, fps, cfg["shot_model"]["possession_gap_s"])
 
     is_shot = ev["label"].isin(cfg["shot_model"]["shot_labels"])
     wrong_end = is_shot & (ev["ball_x"] < 0)
