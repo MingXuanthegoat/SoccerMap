@@ -24,6 +24,8 @@ outputs/
 *.onnx
 # Generated clip and data for the web player (rebuilt by src/export_web.py)
 web/data/
+# Knowledge graph built by the graphify skill (local dev aid)
+graphify-out/
 
 # --- Hugging Face local cache / credentials ---
 .cache/

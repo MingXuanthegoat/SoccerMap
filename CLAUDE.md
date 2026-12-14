@@ -68,7 +68,7 @@ Facts that matter:
 2. `src/ingest.py` – JSON/npz → `outputs/<match>/positions_raw.parquet` (grid positions, no velocity), `ball.parquet`, `events.parquet`.
 3. `src/smooth.py` – `positions_raw.parquet` → `positions.parquet` (the contract table). Savitzky–Golay (window 25 frames = 1 s, order 2) on x, y per continuous run of each player's track; vx, vy from the filter's derivative; speed > 12 m/s keeps the row but sets vx, vy, speed to NaN (12, not 10: a real sustained sprint in M7 peaks at ~10 m/s; glitches are far higher).
 4. `src/frame_stats.py` runs `src/possession.py`, `src/shape.py`, `src/pitch_control.py` → `frame_stats.parquet` (25 fps). ~2.5 min per match. Check with `scripts/check_frame_stats.py`.
-5. `src/features.py` → one row per ball event, all matches → `outputs/features.parquet`.
+5. `src/features.py` → one row per ball event, all matches → `outputs/features.parquet` (20,346 rows, ~20 s). Check with `scripts/check_features.py`.
 6. `src/train_shot_model.py` → `outputs/model/` with metrics and calibration plot.
 7. `src/threat.py` → xT per event and momentum per frame for the demo match.
 8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet`.
@@ -105,8 +105,10 @@ The positions table is the contract between data and analytics. A future vision 
 - Estimated stats are counted only once the next action has happened.
 
 ## Shot-likelihood model
-- Rows: one per ball event. Label: acting team records a shot (or goal) within 10 s.
-- Features: ball position, distance and angle to goal, action type, time since possession change; tracking features (defenders between ball and goal, nearest defender distance, defensive compactness and line height, attackers ahead of the ball).
+- Rows: one per ball event except SHOT, GOAL (the action type would give the answer away) and OUT (play stopped, team unreliable). Label: acting team records a shot (or goal) within 10 s in the same half, even if the other team touched the ball in between. Share of positives: train 4.7 %, validation 5.1 %.
+- 7 shots are logged in the shooter's own half, next to their own goal (provider errors, mostly clearances). They do not count as shots in the label; the match stats panel is not affected in M7, which has none.
+- No feature may see the future: features use `positions_raw` (smoothing looks 0.5 s ahead), and no ball status or speeds (missing or faulty in M9/M10).
+- Features (11): ball x, ball y, distance and angle to goal, action type, time since winning the ball (restarts at OUT, throw-ins and free kicks); tracking, outfielders only: defenders in the ball–posts triangle, nearest defender distance, defensive compactness and line height, attackers ahead of the ball.
 - LightGBM with class weights. Split by match only (never by row). Tune on M2 + M10, report on M7 + M9.
 - Baseline: same model with ball features only. Report AUC, log loss, Brier and a calibration plot.
 - xT of an action = shot likelihood after − before.
