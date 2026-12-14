@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from src.config import ROOT, load_config
+from src.config import ROOT, load_config, raw_path
 from src.match_stats import PASSES, classify
 
 
@@ -54,8 +54,8 @@ def rings(data: dict, clip: str, n: int) -> np.ndarray:
 def shot_strips(cl: pd.DataFrame, positions: pd.DataFrame, cfg: dict, match: int) -> None:
     """One PNG per half: four moments after each shot, around the goal being attacked."""
     d = ROOT / cfg["paths"]["outputs"] / str(match)
-    for half, name in cfg["halves"].items():
-        video = cv2.VideoCapture(str(ROOT / cfg["paths"]["videos"].format(match=match, half_name=name)))
+    for half in cfg["halves"]:
+        video = cv2.VideoCapture(str(raw_path("videos", match, half)))
         rows = []
         for e in cl[(cl["half"] == half) & cl["label"].isin(["SHOT", "GOAL"])].itertuples():
             side = positions.loc[(positions["half"] == half) & (positions["team"] == e.team), "team_side"].iloc[0]
@@ -88,6 +88,8 @@ def check_goal(goal: dict, web: Path, events: pd.DataFrame, fs: pd.DataFrame, ou
 
     video = cv2.VideoCapture(clip)
     assert int(video.get(cv2.CAP_PROP_FRAME_COUNT)) == data["n"], "clip and data differ in length"
+    cut = np.load(web / f"goal_{goal['n']}_crops.npy")[:, 0]
+    assert np.array_equal(cut, start + np.arange(data["n"])), "clip was cut from other frames than the data"
     now = fs[(fs["half"] == half) & fs["frame"].between(start, start + data["n"] - 1)]
     off = np.abs(now["control_a"].to_numpy() * 100 - data["control"][data["controlWindow"]:]).max()
     print(f"pitch control: smoothed values within {off:.1f} points of frame_stats")

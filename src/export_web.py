@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from src import calibration, camera
-from src.config import ROOT, load_config
+from src.config import ROOT, load_config, raw_path
 from src.match_stats import classify, running_totals
 
 SIZE = (1920, 1080)
@@ -113,10 +113,16 @@ def export(match: int, goal: dict, clip: bool = True) -> None:
     limits = [cfg["pitch"]["length_m"] / 2, cfg["pitch"]["width_m"] / 2]
     ball_u = cal.feet(ball_h.loc[wide].to_numpy(float).clip(-np.array(limits), limits))[:, 0]
     by_frame = {f: cal.feet(g[["x_m", "y_m"]].to_numpy(float)) for f, g in pos_h.groupby("frame")}
-    video = cv2.VideoCapture(str(ROOT / cfg["paths"]["videos"].format(match=match, half_name=half_name)))
+    video = cv2.VideoCapture(str(raw_path("videos", match, half)))
     mask = camera.picture_mask(video, [1000, 20000, int(frames[0]), 60000])
     crops = camera.camera_path(ball_u, [by_frame[f] for f in wide], mask,
                                tuple(web["crop_width_px"]), web["smooth_frames"])[margin:-margin]
+    clip_path, crops_path = out / f"goal_{goal['n']}.mp4", out / f"goal_{goal['n']}_crops.npy"
+    if not clip and clip_path.exists():   # the rings must fit the crops this clip was cut with
+        saved = np.load(crops_path) if crops_path.exists() else np.empty((0, 4))
+        if not np.array_equal(saved[:, 0], frames):
+            raise SystemExit(f"{clip_path.name} was cut with other settings: run again without --data-only")
+        crops = saved[:, 1:]
     dark = [(~mask[int(t):int(t + w * 9 / 16), int(x):int(x + w)]).mean() for x, t, w in crops]
     print(f"camera: zoom {SIZE[0] / crops[:, 2].max():.2f}-{SIZE[0] / crops[:, 2].min():.2f}x, "
           f"black area mean {100 * np.mean(dark):.1f} %, max {100 * np.max(dark):.1f} %")
@@ -160,15 +166,17 @@ def export(match: int, goal: dict, clip: bool = True) -> None:
                  ("control", history), ("events", 0)):
         if len(data[k]) != len(frames) + n:
             raise ValueError(f"{k}: {len(data[k])} rows for {len(frames)} frames")
+    if clip:   # encoded under another name, so a stopped run leaves the old clip and data as they were
+        part = clip_path.with_suffix(".part.mp4")
+        write_clip(video, frames, crops, camera.fade(mask, web["fade_px"]), fps, part)
+        part.replace(clip_path)
+        np.save(crops_path, np.c_[frames, crops])
+        print(f"wrote {clip_path.relative_to(ROOT)}: {len(frames) / fps:.0f} s, "
+              f"{clip_path.stat().st_size / 1e6:.0f} MB")
     path = out / f"goal_{goal['n']}.js"
     path.write_text(f"setData({goal['n']}," + json.dumps(data, separators=(",", ":"), allow_nan=False)
                     + ");", encoding="utf-8")
     print(f"wrote {path.relative_to(ROOT)}: {path.stat().st_size / 1e6:.1f} MB")
-
-    if clip:
-        path = out / f"goal_{goal['n']}.mp4"
-        write_clip(video, frames, crops, camera.fade(mask, web["fade_px"]), fps, path)
-        print(f"wrote {path.relative_to(ROOT)}: {len(frames) / fps:.0f} s, {path.stat().st_size / 1e6:.0f} MB")
     print(f"{time.time() - t0:.0f} s")
 
 

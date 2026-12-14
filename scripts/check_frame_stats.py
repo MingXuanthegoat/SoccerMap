@@ -22,12 +22,16 @@ from src.pitch_control import control_map, grid_centres
 COLOURS = {"A": "#2a78d6", "B": "#d9622b"}
 
 
-def check_ranges(fs: pd.DataFrame, ball: pd.DataFrame, length_m: float, width_m: float) -> None:
+def check_ranges(fs: pd.DataFrame, ball: pd.DataFrame, pos: pd.DataFrame, length_m: float,
+                 width_m: float) -> None:
     """Print a summary and fail on anything that cannot be right."""
     print(fs.drop(columns=["match_id", "half", "frame", "possession"])
           .describe().T[["count", "min", "mean", "max"]].round(3).to_string())
     print("\nmissing values:", fs.isna().sum()[lambda s: s > 0].to_dict())
     assert len(fs) == len(ball) and not fs.duplicated(["half", "frame"]).any()
+    tracked = fs.merge(pos[["half", "frame"]].drop_duplicates())   # a few frames hold no players: no stats
+    print(f"{len(fs) - len(tracked)} frames without players skipped")
+    fs = tracked
     assert np.allclose(fs["control_a"] + fs["control_b"], 1, atol=1e-5)
     for t in "ab":
         assert fs[f"width_{t}"].between(0, width_m).all()
@@ -126,7 +130,7 @@ def main() -> None:
     args = ap.parse_args()
     d = ROOT / cfg["paths"]["outputs"] / str(args.match)
     fs, pos, ball = (pd.read_parquet(d / f"{n}.parquet") for n in ("frame_stats", "positions", "ball"))
-    check_ranges(fs, ball, cfg["pitch"]["length_m"], cfg["pitch"]["width_m"])
+    check_ranges(fs, ball, pos, cfg["pitch"]["length_m"], cfg["pitch"]["width_m"])
     print("\npossession vs provider status 1/2:")
     check_possession(fs, ball, cfg["ball"]["status"])
     plots(fs, pos, ball, args.half, args.frame, cfg, d / "check_frame_stats.png")
