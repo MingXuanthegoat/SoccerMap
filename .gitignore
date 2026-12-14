@@ -5,6 +5,7 @@
 # --- Data (SoccerTrack v2, gated; never commit video or JSON data) ---
 data/
 *.mp4
+!docs/demo.mp4
 *.mkv
 *.avi
 *.mov

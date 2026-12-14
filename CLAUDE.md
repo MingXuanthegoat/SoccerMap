@@ -73,7 +73,7 @@ Facts that matter:
 7. `src/threat.py` → `threat.parquet` (xT per action) and `momentum_a`, `momentum_b` added to `frame_stats.parquet`. Rerun it after stage 4, which rewrites that file without them. Check with `scripts/check_threat.py`.
 8. `src/player_stats.py` → cumulative per-player stats per frame → `player_stats.parquet` (~3 s; needs stages 4 and 7). Check with `scripts/check_player_stats.py`.
 9. `src/charts.py` → `pass_network.png`: one pitch per team and half (team B changes 10 players at half-time). Dots: average position while the team has the ball; lines: pairs with at least `charts.min_pair_passes` completed passes; labels: last 3 digits of player_id. The receiver is the teammate who acts next (estimate). Check with `scripts/check_charts.py`.
-10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/goal_N.mp4` + `goal_N.js` per goal (60 s before to 15 s after, config `web`) and `goals.js`, the menu (all gitignored). ~3.5 min per goal; `--goal N` builds one, `--data-only` skips the video: it reuses the crops saved with the clip (`goal_N_crops.npy`) so the rings still fit, and stops if the clip covers other frames. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: the demo MP4 is recorded from the player.
+10. `src/export_web.py` (uses `src/calibration.py`, `src/camera.py`, `src/match_stats.py`) → `web/data/goal_N.mp4` + `goal_N.js` per goal (60 s before to 15 s after, config `web`) and `goals.js`, the menu (all gitignored). ~3.5 min per goal; `--goal N` builds one, `--data-only` skips the video: it reuses the crops saved with the clip (`goal_N_crops.npy`) so the rings still fit, and stops if the clip covers other frames. Open `web/index.html` from disk to play. Check with `scripts/check_web.py`. There is no separate renderer: `node scripts/record_demo.mjs` records the demo from the player, frame by frame in headless Chrome (goal 3) → `outputs/<match>/demo.mp4` (1080p) and `docs/demo.mp4` (720p, under 10 MB). `docs/` holds the README's pictures and is tracked; footage may be published with the dataset credit (decided 14 Dec 2026).
 
 ### Web player
 - Goal menu in the controls bar: M7's 5 goals, all in the 2nd half, numbered in match order. It lists only goals with both a clip and data. Goal 3 opens first.
@@ -122,7 +122,7 @@ The positions table is the contract between data and analytics. A future vision 
 ## Conventions
 - Python 3.14 in `.venv` (versions pinned in requirements.txt), pandas + pyarrow, numpy, scipy, ijson, lightgbm, scikit-learn, matplotlib, opencv-python, huggingface_hub. Pin versions in requirements.txt.
 - All paths, match ids and thresholds in `config.yaml`. Every stage runnable as one command: `python -m src.<stage> --match 128057`.
-- Generated files go in `outputs/` (gitignored). Raw data in `data/raw/` (gitignored). Never commit video or JSON data.
+- Generated files go in `outputs/` (gitignored). Raw data in `data/raw/` (gitignored). Never commit video or JSON data, except `docs/demo.mp4`.
 - Small, typed functions; docstrings state units (metres, seconds, frames).
 - Use player_id only. No player names or individual profiles.
 
