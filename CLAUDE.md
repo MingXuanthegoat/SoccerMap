@@ -128,6 +128,7 @@ The positions table is the contract between data and analytics. A future vision 
 - Generated files go in `outputs/` (gitignored). Raw data in `data/raw/` (gitignored). Never commit video or JSON data, except `docs/demo.mp4`.
 - Small, typed functions; docstrings state units (metres, seconds, frames).
 - Use player_id only. No player names or individual profiles.
+- `tests/` holds small pytest checks on made-up data, run by GitHub Actions on every push to `main`. They must not need the dataset or `outputs/`.
 
 ## How to work in this repo
 - One milestone per request. Run the output and show a quick check (a plot, row counts, a sample frame) before moving on.

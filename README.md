@@ -1,5 +1,7 @@
 # SoccerMap
 
+[![tests](https://github.com/ivan-chongmx/SoccerMap/actions/workflows/tests.yml/badge.svg)](https://github.com/ivan-chongmx/SoccerMap/actions/workflows/tests.yml)
+
 I built SoccerMap to show live football analytics on top of real match footage. The panels, the pitch map and the rings under the players follow the video frame by frame, and you can click any player for their stats.
 
 Behind it is a Python pipeline over ten matches from the open [SoccerTrack v2](https://huggingface.co/datasets/atomscott/soccertrack-v2) dataset, and a model that predicts whether an action leads to a shot within 10 seconds (AUC 0.885 on two matches it never saw).
@@ -61,7 +63,7 @@ Each stage reads the previous stage's tables and writes its own.
 | 9. Charts | `src.charts` | the pass network |
 | 10. Web export | `src.export_web` | clips and data for the player |
 
-Most stages have a matching script in `scripts/` that recounts the results a second way, for example `python -m scripts.check_threat`.
+Most stages have a matching script in `scripts/` that recounts the results a second way, for example `python -m scripts.check_threat`. Those need the dataset. `python -m pytest` does not: it checks the main calculations on small made-up examples, and GitHub runs it on every push.
 
 ## Run it
 
