@@ -1,6 +1,10 @@
 # SoccerMap
 
-Live football analytics laid over match footage, built on the open [SoccerTrack v2](https://huggingface.co/datasets/atomscott/soccertrack-v2) dataset. The panels, the pitch map and the rings under the players follow the video frame by frame.
+I built SoccerMap to show live football analytics on top of real match footage. The panels, the pitch map and the rings under the players follow the video frame by frame, and you can click any player for their stats.
+
+Behind it is a Python pipeline over ten matches from the open [SoccerTrack v2](https://huggingface.co/datasets/atomscott/soccertrack-v2) dataset, and a model that predicts whether an action leads to a shot within 10 seconds (AUC 0.885 on two matches it never saw).
+
+**Built with:** Python, pandas, LightGBM, scikit-learn, OpenCV, and plain JavaScript for the player.
 
 https://github.com/user-attachments/assets/da5da104-ca50-467b-b944-720fee6232cc
 

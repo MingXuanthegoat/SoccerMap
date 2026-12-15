@@ -1,8 +1,8 @@
 # SoccerMap
 
-Weekend portfolio MVP (Sat 12 – Sun 13 Dec 2026): live football analytics on SoccerTrack v2.
+Live football analytics on SoccerTrack v2.
 Footage fills the screen; a top-down pitch and live panels are laid over it, in sync, and can be moved and resized.
-Analytics only. No computer vision this weekend: player positions come from SoccerTrack's labels.
+Analytics only. No computer vision: player positions come from SoccerTrack's labels.
 
 ## Goals
 - Load one full match (both halves) into Parquet tables: positions, ball, events.
@@ -129,8 +129,4 @@ The positions table is the contract between data and analytics. A future vision 
 ## How to work in this repo
 - One milestone per request. Run the output and show a quick check (a plot, row counts, a sample frame) before moving on.
 - Do not start work listed under Non-goals.
-- Explain non-obvious fixes in the commit message; the author will be asked about them in interviews.
-
-## Weekend checkpoints
-- Saturday night: a player with the four live panels exists (done). Cut line if not: ball-only model, finish render Sunday morning.
-- Sunday midday: the player card works. Cut line if not: featured player only, ship 2 highlight types.
+- Explain non-obvious fixes in the commit message.
