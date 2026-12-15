@@ -4,7 +4,7 @@ Live football analytics laid over match footage, built on the open [SoccerTrack 
 
 https://github.com/user-attachments/assets/da5da104-ca50-467b-b944-720fee6232cc
 
-A 75-second demo: the build-up to a goal, with one player's card opened on the way. If the video does not load, [open the file](docs/demo.mp4).
+A 75-second demo: three player cards opened in the first 10 seconds, then the build-up to a goal. If the video does not load, [open the file](docs/demo.mp4).
 
 ## What it shows
 

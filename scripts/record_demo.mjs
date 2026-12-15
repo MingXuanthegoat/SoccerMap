@@ -1,5 +1,6 @@
-// Record the demo: goal 3's clip in the web player, one exact frame at a time, with the player
-// card opened by a drawn mouse pointer. Needs Node 22+, Chrome and ffmpeg, and goal 3's clip.
+// Record the demo: goal 3's clip in the web player, one exact frame at a time, with player
+// cards opened by a drawn mouse pointer, mostly in the first 10 seconds. Needs Node 22+, Chrome and
+// ffmpeg, and goal 3's clip.
 //
 //     node scripts/record_demo.mjs            -> outputs/128057/demo.mp4 (1080p), docs/demo.mp4 (720p, < 10 MB)
 //     node scripts/record_demo.mjs 900 1362   -> only these frames, as pictures in outputs/128057/demo_frames
@@ -13,13 +14,19 @@ import { pathToFileURL } from 'node:url';
 
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const OUT = resolve('outputs/128057'), FRAMES = join(OUT, 'demo_frames'), WORKERS = 4, FPS = 25, GOAL = 3;
-const PLAYER = 506465;                                  // plays three passes in the move to the goal
-const OPEN = 36 * FPS, PASSES = 44 * FPS, CLOSE = 54.5 * FPS, MOVE = 1.4 * FPS;
+const MOVE = 1.4 * FPS;                                 // frames the pointer takes to reach a click
+// Each click: when, where (a player on the footage or the pitch map, or a button) and the card it leaves open.
+const CLICKS = [
+  [1.6, 'video', 506459, 'heat'], [3.2, 'tab-passes', 506459, 'passes'],
+  [5, 'video', 231441, 'passes'], [6.6, 'tab-heat', 231441, 'heat'],
+  [8.2, 'pitch', 506465, 'heat'], [9.7, 'tab-passes', 506465, 'passes'],   // plays three passes in the move to the goal
+  [54.5, 'card-close', null, 'passes'],
+].map(([s, on, id, map]) => ({ at: Math.round(s * FPS), on, id, map }));
 const file = f => join(FRAMES, String(f).padStart(5, '0') + '.jpg');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // Runs in the page: everything the recording adds on top of the player.
-function prepare(PLAYER, OPEN, PASSES, CLOSE, MOVE) {
+function prepare(CLICKS, MOVE) {
   video.onplay = video.onpause = null;   // or the button turns to "Play"
   video.pause();
   $('play').textContent = 'Pause';
@@ -29,30 +36,41 @@ function prepare(PLAYER, OPEN, PASSES, CLOSE, MOVE) {
       <circle cx="3" cy="2" r="0" fill="none" stroke="#ffce28" stroke-width="2"/>
       <path d="M3 2v17l4.6-4.4 3 6.9 3-1.3-3-6.8H17z" fill="#fff" stroke="#000" stroke-width="1.2"/></svg>`);
   const middle = id => { const r = $(id).getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2] };
-  const row = D.players[OPEN].find(p => D.cards[p[10]].id === PLAYER);
-  let target = [row[4], row[5] - .9 * row[6]];
-  if (document.elementFromPoint(...target)?.id !== 'video') {   // off screen or behind a panel: use the pitch
-    const r = $('pitch').getBoundingClientRect(), [side, top, k] = pitchBox(r.width, r.height), p = onPitch(row);
-    target = [r.left + side + (p.x + 52.5) * k, r.top + top + (p.y + 34) * k];
+  for (const c of CLICKS) {   // with the page as it is just before this click
+    frame = c.at;
+    drawAll();
+    if (c.on === 'video' || c.on === 'pitch') {
+      const row = D.players[frame].find(p => D.cards[p[10]].id === c.id);
+      if (c.on === 'video') [c.x, c.y] = [row[4], row[5] - .9 * row[6]];
+      else {
+        const r = $('pitch').getBoundingClientRect(), [side, top, k] = pitchBox(r.width, r.height), p = onPitch(row);
+        [c.x, c.y] = [r.left + side + (p.x + 52.5) * k, r.top + top + (p.y + 34) * k];
+      }
+      const hit = document.elementFromPoint(c.x, c.y)?.id;
+      (c.on === 'video' ? clickFootage : clickPitch)({ clientX: c.x, clientY: c.y });
+      if (hit !== c.on || chosen !== c.id) throw new Error(`click at frame ${c.at} hits ${hit}, player ${chosen}, not ${c.id}`);
+    } else [c.x, c.y] = middle(c.on);
+    map = c.map;
+    choose(c.id);
   }
-  choose(PLAYER);
-  const stops = [[OPEN, target], [PASSES, middle('tab-passes')], [CLOSE, middle('card-close')]];
+  frame = 0;
   choose(null);
+  drawAll();
   window.act = f => {
-    map = f >= PASSES ? 'passes' : 'heat';
-    const want = f >= OPEN && f < CLOSE ? PLAYER : null;
+    const last = CLICKS.findLast(c => f >= c.at), want = last?.id ?? null;
+    map = last?.map ?? 'heat';
     if (chosen !== want) choose(want); else if (want) drawCard();
     let [x, y] = [960, 560];
-    for (const [at, to] of stops) {
+    for (const { at, x: toX, y: toY } of CLICKS) {
       const t = clamp((f - (at - MOVE)) / (MOVE - 5), 0, 1), ease = t * t * (3 - 2 * t);
-      x += (to[0] - x) * ease; y += (to[1] - y) * ease;
+      x += (toX - x) * ease; y += (toY - y) * ease;
     }
-    const since = Math.min(...stops.map(([at]) => f >= at ? f - at : Infinity)), p = $('pointer');
+    const since = Math.min(...CLICKS.map(({ at }) => f >= at ? f - at : Infinity)), p = $('pointer');
     p.style.left = x - 4 + 'px'; p.style.top = y - 3 + 'px';
-    p.style.opacity = clamp(Math.min((f - OPEN + MOVE + 15) / 15, (CLOSE + 30 - f) / 15), 0, 1);
+    p.style.opacity = Math.max(...CLICKS.map(({ at }) => clamp(Math.min((f - at + MOVE + 15) / 15, (at + 30 - f) / 15), 0, 1)));
     p.firstElementChild.setAttribute('r', since < 10 ? 3 + since * 1.6 : 0);
   };
-  return target;
+  return CLICKS.map(c => [c.at, c.on, Math.round(c.x), Math.round(c.y)].join(' '));
 }
 
 async function record(worker, from, to) {
@@ -80,8 +98,8 @@ async function record(worker, from, to) {
     for (let i = 0; i < 60 && !await run(`typeof D !== 'undefined' && !!D && video.readyState >= 3`); i++) await wait(250);
     if (await run('wanted') !== GOAL) throw new Error(`the player did not open goal ${GOAL}`);
     await run('document.fonts.ready.then(() => 1)');
-    const target = await run(`(${prepare})(${[PLAYER, OPEN, PASSES, CLOSE, MOVE]})`);
-    if (worker === 0) console.log('click on the player at', target.map(Math.round));
+    const clicks = await run(`(${prepare})(${JSON.stringify(CLICKS)}, ${MOVE})`);
+    if (worker === 0) console.log('clicks (frame, on, x, y):', clicks);
     for (let f = from; f < to; f++) {
       if (existsSync(file(f))) continue;
       for (let tries = 0; ; tries++) {
