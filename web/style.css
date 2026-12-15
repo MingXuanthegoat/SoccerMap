@@ -18,6 +18,8 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 #stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden }
 video, #rings { position: absolute; inset: 0; width: 1920px; height: 1080px }
 #rings { pointer-events: none }
+#credit { position: absolute; left: 512px; top: 24px; margin: 0; padding: 6px 14px; border-radius: 14px; background: var(--panel); font-size: 20px; font-weight: 500; pointer-events: none }
+#credit a { color: inherit; pointer-events: auto }
 
 /* --s is the panel's size relative to its default, so 1em = 1 stage pixel at default size. */
 .panel {

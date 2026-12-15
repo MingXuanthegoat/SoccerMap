@@ -31,7 +31,6 @@ function prepare(CLICKS, MOVE) {
   video.pause();
   $('play').textContent = 'Pause';
   stage.insertAdjacentHTML('beforeend', `
-    <div style="position:absolute;left:512px;top:30px;font:500 18px ${FONT};color:#fff;text-shadow:0 0 4px #000,0 0 4px #000">Footage and tracking: SoccerTrack v2 (CC BY 4.0)</div>
     <svg id="pointer" width="34" height="34" viewBox="0 0 24 24" style="position:absolute;z-index:9999;overflow:visible">
       <circle cx="3" cy="2" r="0" fill="none" stroke="#ffce28" stroke-width="2"/>
       <path d="M3 2v17l4.6-4.4 3 6.9 3-1.3-3-6.8H17z" fill="#fff" stroke="#000" stroke-width="1.2"/></svg>`);
