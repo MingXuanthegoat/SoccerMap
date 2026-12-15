@@ -1,0 +1,1 @@
+const MENU={"fps": 25, "default": 3, "goals": [{"n": 3, "half": 2, "frame": 46854, "team": "A", "score": [1, 2]}]};
